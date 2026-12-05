@@ -1,0 +1,117 @@
+﻿===========================================================
+  A.Idio Book — o programa que lê seus livros em voz alta
+===========================================================
+
+Este arquivo fica na pasta do programa. Pode abrir a qualquer hora.
+
+
+O QUE ELE FAZ
+-------------
+Você aponta uma pasta de livros (PDF, EPUB ou TXT), ele mostra os que dá
+pra narrar, e ao apertar Tocar ele lê o livro em voz alta — acompanhando
+na tela a frase que está sendo falada.
+
+Funciona sem internet. Sempre. Nada é enviado para lugar nenhum, e não
+existe conta nem senha.
+
+
+PRIMEIRA VEZ
+------------
+1. Abra o programa.
+2. Vá em Biblioteca e aponte a pasta onde estão seus livros.
+3. Clique em "Procurar livros agora" e espere. Na primeira vez demora
+   alguns minutos; nas próximas, segundos.
+4. Clique num livro e depois em Tocar.
+
+
+TRÊS COISAS QUE COSTUMAM ASSUSTAR, E SÃO NORMAIS
+------------------------------------------------
+* Ao apertar Tocar, leva alguns segundos até sair som. O botão muda para
+  "Preparando…". Ele está criando a fala da primeira frase. Não clique de
+  novo — o segundo clique pausa.
+
+* O programa NÃO fica pesado no computador. Ele usa no máximo 4 dos seus
+  processadores, e quando você abre um programa pesado (Blender, edição de
+  vídeo) ele se afasta sozinho e volta depois. Isso é de propósito.
+
+* Se fechar a janela, ele pergunta se você quer sair ou continuar ouvindo.
+  Minimizar nunca para o áudio.
+
+
+ONDE FICAM AS SUAS COISAS
+-------------------------
+Tudo numa pasta só, aqui dentro da pasta do programa, chamada "dados".
+Nada é espalhado pelo computador.
+
+    dados\cache    o áudio já narrado (é o que ocupa espaço)
+    dados\export   os capítulos que você mandou GUARDAR
+    dados\config   suas preferências
+    dados\logs     o diário do programa, para quando algo der errado
+
+A tela "Exportar" mostra isso tudo com o tamanho de cada pasta e tem um
+botão para abrir cada uma no Explorer.
+
+DESINSTALAR NÃO APAGA A PASTA "dados". Seus livros narrados, o que você
+guardou e o ponto onde parou em cada livro continuam lá.
+
+
+ESPAÇO EM DISCO
+---------------
+Um livro de 10 horas ocupa cerca de 1,7 GB de áudio. O programa tem um
+limite (8 GB por padrão) e, ao chegar nele, apaga sozinho o áudio mais
+antigo — que ele sabe refazer.
+
+O que você mandou GUARDAR nunca é apagado, nem quando o limite estoura.
+Você pode mudar o limite na tela Exportar.
+
+
+OUVIR NO CELULAR
+----------------
+Na tela Exportar, clique em "Guardar" num capítulo. Ele vira um arquivo
+MP3 com nome de gente, tipo "04 - O Prólogo.mp3", dentro de uma pasta com
+o nome do livro. O botão "Abrir a pasta" te leva até lá; daí é só copiar
+para o celular.
+
+
+DEIXAR UM LIVRO PRONTO ANTES
+----------------------------
+Na tela Exportar existe "Deixar um livro pronto". Ele narra o livro
+INTEIRO em segundo plano e avisa quando termina. Depois disso o livro toca
+na hora, sem espera nenhuma.
+
+Demora bastante — um livro grande pode levar horas. Pode deixar rodando e
+usar o computador normalmente; se você abrir um livro para ouvir, ele
+espera a sua vez e retoma sozinho depois.
+
+
+SE ALGO DER ERRADO
+------------------
+1. Feche e abra o programa. Você não perde onde parou.
+2. Se continuar, mande o arquivo dados\logs\aidiobook.log — é ele que diz
+   o que aconteceu.
+3. Programa que não abre em janela própria ainda funciona: ele abre no seu
+   navegador. É a mesma coisa.
+
+Existe também um "A.Idio Book (diagnostico).exe" na pasta do programa. Ele
+abre uma tela preta de texto e serve só para investigar problema — você
+não precisa dele no dia a dia.
+
+
+SOFTWARE LIVRE QUE VEM DENTRO
+-----------------------------
+Este programa usa componentes de software livre com licenca COPYLEFT, que
+obriga quem entrega o programa a dar acesso ao codigo-fonte:
+
+  piper-tts .............. GPL-3.0 ou posterior   (sintese de voz)
+  phonemizer-fork ........ GPL-3.0                (fonemas do texto)
+  espeak-ng .............. GPL-3.0                (pronuncia por idioma)
+  PyMuPDF ................ AGPL-3.0               (leitura de PDF)
+
+O resto da pilha e permissivo (onnxruntime e numpy sao MIT/BSD).
+
+O codigo-fonte completo do A.Idio Book e dos componentes acima esta
+disponivel com quem te entregou este programa - e so pedir. Essa oferta
+vale para qualquer pessoa que receba uma copia.
+
+O texto integral das licencas esta na pasta "licencas", dentro da pasta do
+programa - comece pelo LEIA-ME.txt de la, que diz qual componente usa qual.

@@ -1,0 +1,36 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+
+# Modelos de TTS — baixados por scripts/get_voices.ps1, ~350 MB.
+# Nao versionar; vao para dentro do instalador no M9.
+models/tts/*
+!models/tts/.gitkeep
+
+# Modulo OCR (Tesseract + traineddata) — instalador separado
+modules/ocr/
+
+# Saida de trabalho
+saida/
+cache/
+logs/
+*.db
+*.db-journal
+dist/
+build/
+*.spec
+
+# Config gerada em runtime (a de exemplo em config/ E versionada)
+config/pronuncias.yaml
+
+# Windows
+Thumbs.db
+desktop.ini
+
+# Diarios do projeto: ficam so na maquina de dev
+CLAUDE.md
+PLANO.md

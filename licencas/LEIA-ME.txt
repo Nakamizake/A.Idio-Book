@@ -1,0 +1,48 @@
+LICENCAS DOS COMPONENTES DE SOFTWARE LIVRE
+==========================================
+
+O A.Idio Book e montado sobre software livre. Os componentes abaixo tem
+licenca COPYLEFT, que obriga quem ENTREGA o programa a dar acesso ao
+codigo-fonte - inclusive numa entrega pessoal, de uma pessoa para outra.
+
+  COMPONENTE          PARA QUE SERVE              LICENCA      TEXTO
+  ------------------  --------------------------  -----------  ---------------
+  piper-tts           sintese de voz              GPL-3.0+     GPL-3.0.txt
+  phonemizer-fork     fonemas a partir do texto   GPL-3.0      GPL-3.0.txt
+  espeak-ng           pronuncia por idioma        GPL-3.0      GPL-3.0.txt
+  PyMuPDF             leitura de PDF              AGPL-3.0     AGPL-3.0.txt
+
+O restante da pilha e permissivo e nao impoe essa obrigacao:
+onnxruntime (MIT, texto em onnxruntime-MIT.txt), numpy e scipy (BSD),
+FastAPI, uvicorn e pydantic (MIT), kokoro-onnx (MIT).
+
+A voz Kokoro-82M e os modelos Piper sao dados de modelo, nao codigo, e vem
+dos repositorios publicos dos respectivos autores.
+
+
+COMO OBTER O CODIGO-FONTE
+-------------------------
+O codigo-fonte completo do A.Idio Book, e o dos componentes acima, esta
+disponivel com quem te entregou este programa - e so pedir. A oferta vale
+para qualquer pessoa que receba uma copia, e nao expira enquanto o
+programa estiver sendo distribuido.
+
+Os projetos originais tambem publicam o fonte:
+  piper-tts        https://github.com/OHF-voice/piper1-gpl
+  phonemizer-fork  https://github.com/bootphon/phonemizer
+  espeak-ng        https://github.com/espeak-ng/espeak-ng
+  PyMuPDF          https://github.com/pymupdf/pymupdf
+
+(as URLs saem do metadata dos pacotes instalados, menos a do espeak-ng, que
+e o repositorio oficial do projeto. Atencao: o pacote instalado e o
+phonemizer-FORK, e o metadata dele aponta para o projeto de origem - o fonte
+exato do fork se pede a quem entregou o programa, junto com o resto.)
+
+
+SOBRE OS TEXTOS NESTA PASTA
+---------------------------
+GPL-3.0.txt veio do proprio pacote piper-tts (o arquivo COPYING dele).
+AGPL-3.0.txt veio de https://www.gnu.org/licenses/agpl-3.0.txt, porque o
+pacote PyMuPDF nao embarca o texto integral - o COPYING dele tem uma linha
+so, dizendo que e AGPL-3.0 ou licenca comercial da Artifex.
+sha256 do AGPL-3.0.txt: 0d96a4ff68ad6d4b6f1f30f713b18d5184912ba8dd389f86aa7710db079abcb0

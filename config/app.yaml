@@ -1,0 +1,66 @@
+# ============================================================
+#  A.Idio Book — aplicacao (pastas, biblioteca, acessibilidade)
+# ============================================================
+# Todo campo tem default no codigo (aidiobook/settings.py). Apagar uma
+# chave daqui nao quebra o app — ele cai no default.
+
+biblioteca:
+  # Pastas onde procurar livros. Na maquina dele isso vira a pasta local
+  # (ex.: D:\Livros); aqui em dev pode ser o caminho de rede pra inspecao.
+  pastas:
+    - D:\Livros
+
+  # So estas extensoes sao consideradas. Os ~13.200 .jpg e ~1.470 .cbr/.cbz
+  # do acervo dele sao descartados ANTES de qualquer stat() — e isso e o que
+  # faz o scan de 16k arquivos levar segundos em vez de minutos.
+  extensoes: [.pdf, .epub, .txt]
+
+  # Pastas ignoradas (casa por glob, case-insensitive). Semeado com o que ja
+  # se sabe do acervo dele: corta ~90% da arvore de cara.
+  ignorar:
+    - Berserk*
+    - Gibis
+    - Artbooks
+    - Revistas
+    - HEAVY METAL*
+    - Anatomia e desenho
+    - Star Wars
+
+  # Scan incremental por (path, size, mtime). Scan completo so sob pedido.
+  incremental: true
+
+  # Classes que aparecem na biblioteca por padrao. O toggle "mostrar todos"
+  # na UI revela o resto etiquetado — nada e excluido, so oculto.
+  #   prosa    -> narravel, aparece normal
+  #   tecnico  -> narravel com aviso "muitas formulas/figuras"
+  #   scan     -> sem camada de texto; precisa do modulo OCR
+  #   imagem   -> artbook/HQ; oculto por padrao
+  mostrar_classes: [prosa, tecnico]
+
+leitor:
+  # Blocos classificados como legenda/formula (kind="caption") sao pulados
+  # na narracao em vez de apagados do texto.
+  pular_legendas: true
+  pausa_entre_frases_ms: 120
+  pausa_entre_paragrafos_ms: 400
+
+# O que acontece com a frase em curso quando ele volta do pause. Pedido dele em
+# 2026-10-03: o usuario queria que recomecasse a frase. Virou escolha porque
+# recomecar SEMPRE incomoda na pausa de dois segundos, e nunca recomecar
+# incomoda na pausa de meia hora.
+#
+# Nao fica em `leitor` de proposito: mexer em `leitor` remonta o livro (a trilha
+# nasce com o silencio de cada frase calculado), e trocar isto nao pode cortar
+# o audio. Aqui e um valor lido no instante de retomar.
+retomada:
+  # continuar  = de onde parou (como era ate 2026-10-03)
+  # depois_de  = do inicio da frase SO se a pausa passou de `apos_s`
+  # reiniciar  = sempre do inicio da frase
+  modo: depois_de
+  apos_s: 30              # 10 | 15 | 30 | 45 | 60 (a tela oferece estes)
+
+acessibilidade:
+  # Governa --fs-base (rem) no CSS: muda TODA a UI, nao so o corpo do texto.
+  tamanho_fonte: 1.0        # 0.85 .. 1.6
+  alto_contraste: false
+  tema: auto                # auto | claro | escuro

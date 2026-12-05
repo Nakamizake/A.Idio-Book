@@ -1,0 +1,85 @@
+<!doctype html>
+<!--
+  A casca. O que esta aqui e so a estrutura que nunca muda de tela: cabecalho,
+  menu (montado pelo JS a partir das telas registradas), a area de conteudo e a
+  barra do player.
+
+  A barra fica FORA do <main> de proposito. `main` e a unica coisa que rola;
+  assim o controle de pausa continua ao alcance em qualquer tela e em qualquer
+  posicao da rolagem — inclusive na tela de Ajustes, que e onde ele vai estar
+  justamente enquanto escuta pra decidir se gostou da voz.
+
+  Nada de CDN, nada de fonte baixada: o app e 100% offline (restricao no. 1) e
+  uma tag <link> apontando pra fora seria uma requisicao de rede na primeira
+  tela que ele abrisse.
+-->
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>A.Idio Book</title>
+    <link rel="stylesheet" href="/static/app.css" />
+  </head>
+  <body>
+    <a class="pular" href="#conteudo">Pular para o conteúdo</a>
+
+    <header class="topo">
+      <h1 class="marca">A.Idio&nbsp;Book</h1>
+      <nav class="abas" aria-label="Telas"><!-- montado por app.js --></nav>
+      <span class="conexao" id="conexao" role="status" data-ligado="sim"></span>
+    </header>
+
+    <!--
+      tabindex="-1" existe pra receber foco por codigo na troca de tela (nao
+      pelo Tab). Sem isso, quem navega no teclado troca de aba e o foco fica
+      para tras; o leitor de tela nao anuncia a tela nova.
+    -->
+    <main id="conteudo" tabindex="-1">
+      <div class="limite"></div>
+    </main>
+
+    <!--
+      `hidden` ate ter livro aberto. `aria-live="off"`: o texto da frase muda a
+      cada poucos segundos e um leitor de tela lendo isso em voz alta por cima
+      do audiobook seria exatamente o oposto de acessivel. Quem quiser saber a
+      frase atual encontra ela na tela Leitor, que e onde ela e o conteudo.
+    -->
+    <footer class="barra" id="barra" hidden aria-label="Controles de leitura">
+      <div class="agora" aria-live="off">
+        <div class="titulo-agora" id="titulo-agora"></div>
+        <div class="frase-agora" id="frase-agora"></div>
+        <div class="progresso"><i id="preencher" style="width: 0%"></i></div>
+      </div>
+
+      <button id="b-anterior" title="Frase anterior (seta esquerda)">
+        <span aria-hidden="true">◀◀</span>
+        <span class="so-leitor">Frase anterior</span>
+      </button>
+      <button id="b-alternar" class="primario" aria-pressed="false">Tocar</button>
+      <button id="b-proxima" title="Próxima frase (seta direita)">
+        <span aria-hidden="true">▶▶</span>
+        <span class="so-leitor">Próxima frase</span>
+      </button>
+
+      <button id="b-devagar" title="Mais devagar (seta para baixo)">
+        <span aria-hidden="true">−</span>
+        <span class="so-leitor">Diminuir a velocidade</span>
+      </button>
+      <span id="velocidade-agora" class="fraco">1.0x</span>
+      <button id="b-rapido" title="Mais rápido (seta para cima)">
+        <span aria-hidden="true">+</span>
+        <span class="so-leitor">Aumentar a velocidade</span>
+      </button>
+    </footer>
+
+    <div id="avisos" aria-live="polite"></div>
+
+    <script src="/static/app.js"></script>
+    <!-- Uma tela por arquivo, na ordem do menu. Tirar uma linha tira a aba. -->
+    <script src="/static/telas/biblioteca.js"></script>
+    <script src="/static/telas/leitor.js"></script>
+    <script src="/static/telas/ajustes.js"></script>
+    <script src="/static/telas/desempenho.js"></script>
+    <script src="/static/telas/exportar.js"></script>
+  </body>
+</html>

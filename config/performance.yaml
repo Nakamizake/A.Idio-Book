@@ -1,0 +1,51 @@
+# ============================================================
+#  A.Idio Book — DESEMPENHO
+# ============================================================
+# Isto NAO e polimento: e a restricao nº 2 do projeto. Ele renderiza 3D,
+# edita video e anima nesse PC. Usar CPU/RAM/GPU e permitido, na ordem de
+# 20-40% — nunca "o app tomou a maquina".
+#
+# Espelhado 1:1 na tela de Desempenho da UI (§8.4 do PLANO.md), com presets
+# de atalho "Discreto / Equilibrado / Rapido" mais cada controle exposto
+# individualmente. Este YAML continua sendo a fonte da verdade.
+
+inferencia:
+  # cpu | dml
+  #   dml = DirectML: qualquer GPU DX12 (NVIDIA/AMD/Intel) via driver padrao
+  #   do Windows, sem CUDA/ROCm/torch. Exige `onnxruntime-directml` instalado.
+  #
+  # PADRAO E CPU, DE PROPOSITO: Kokoro em CPU ja roda a ~10-30x o tempo real
+  # e tocar audiobook precisa de 1x. Ligar GPU nao deixa o playback mais
+  # rapido — so disputa a VRAM do Blender dele em troca de nada. So paga em
+  # pre-render em lote e OCR. Decidir no M4, com o RTF medido.
+  provider: cpu
+
+  # intra_op_num_threads do onnxruntime. SEM ISSO o ORT toma todos os nucleos,
+  # que e exatamente o que a restricao nº 2 proibe.
+  threads: 4                     # de 16 disponiveis na maquina dele
+
+  prioridade: below_normal       # below_normal | normal  (psutil, por processo)
+
+  # 0 = nunca descarregar. OBRIGATORIO > 0 quando provider: dml, porque o
+  # DirectML nao libera VRAM enquanto a sessao existe — senao o app fica
+  # sentado na VRAM enquanto ele abre o Blender.
+  descarregar_modelo_apos_min: 10
+
+prerender:
+  ativo: true
+  capitulos_a_frente: 2          # 0 = so streaming (modo mais leve possivel)
+  pausar_se_cpu_acima_de: 80     # % de CPU do SISTEMA; retoma quando cai.
+                                 # E o controle que faz o app sair da frente dele.
+
+ocr:
+  threads: 4
+  so_com_pc_ocioso: true         # OCR e o mais pesado do projeto: nunca durante render dele
+
+cache:
+  limite_gb: 8                   # evicçao LRU dos shards PCM quentes
+  # ATENCAO: pra livro OCRado, o cache de PARSE e a UNICA copia do texto.
+  # Limpar cache precisa de aviso/backup — nao e operacao inocente.
+
+audio:
+  latencia: high                 # mitiga underrun com o processo em below-normal
+  ring_segundos: 30              # tamanho do ring buffer do player

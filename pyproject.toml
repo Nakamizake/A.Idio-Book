@@ -1,0 +1,36 @@
+[project]
+name = "aidiobook"
+version = "0.1.0"
+description = "A.Idio Book — audiobook player offline com TTS local"
+requires-python = ">=3.11"
+
+# Nao ha [build-system]: o projeto roda do fonte em dev e e empacotado com
+# PyInstaller no M9. Nao e uma lib pra publicar.
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM", "ANN001", "ANN201"]
+ignore = [
+    "E501",    # linha longa: o formatter cuida
+    "B008",    # chamada em default de argumento (padrao do FastAPI)
+]
+
+[tool.ruff.lint.per-file-ignores]
+# Callbacks do sounddevice tem assinatura fixa, sem anotacao util.
+"aidiobook/player/engine.py" = ["ANN001"]
+"scripts/*.py" = ["ANN001", "ANN201"]
+"tests/*.py" = ["ANN001", "ANN201"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+# Testes que exigem hardware real (alto-falante, GPU) ficam fora do default.
+# A regra do projeto e que cleaner/segmenter/classifier/position/ringbuffer
+# sejam logica pura e rodem headless.
+markers = [
+    "hardware: exige dispositivo de audio ou GPU (nao roda em CI)",
+    "livros: exige a pasta de livros real disponivel",
+]

@@ -1,0 +1,93 @@
+# ============================================================
+#  A.Idio Book — VOZ (TTS)
+# ============================================================
+# Engine POR IDIOMA, e nao um engine global. O motivo era que o acervo narravel
+# dele e ~90% PT-BR e as vozes nao-inglesas do Kokoro tem qualidade irregular —
+# valia a pena poder misturar engines. O M1 mediu: o Kokoro ganhou nos DOIS.
+# A estrutura por idioma fica assim mesmo, porque `catalogo` (abaixo) ainda
+# mistura engines e o padrao de um idioma nao precisa ser o do outro.
+#
+# VEREDITO DO M1 (bake-off ouvido em 2026-07-31, 14 vozes / 3 trechos):
+#   pt -> kokoro/pm_santa   unica voz aprovada nos DOIS trechos portugueses;
+#                           "o mais legal para vozes em historias".
+#   en -> kokoro/af_heart   aprovada; o ingles inteiro saiu bem.
+#   Todas as 4 vozes Piper pt_BR foram REPROVADAS (aceleram na pontuacao e
+#   erram palavras). Nao existe voz PT-BR rapida aprovada — ver CLAUDE.md.
+
+por_idioma:
+  pt:
+    engine: kokoro
+    voz: pm_santa
+  en:
+    engine: kokoro
+    voz: af_heart
+    # Sobrepoe `velocidade` so neste idioma (comente pra herdar a global).
+    # No M1 as vozes inglesas soaram um pouco corridas em 1.0.
+    velocidade: 0.9
+
+# Passos discretos, nao slider continuo: limita os buckets do cache de audio
+# (o cache e chaveado por velocidade) e na pratica ele usa um ou dois.
+velocidade: 1.0             # 0.75 0.9 1.0 1.1 1.25 1.5 1.75 2.0
+
+# ------------------------------------------------------------
+#  Catalogo — o que a UI oferece no seletor de voz (M6)
+# ------------------------------------------------------------
+# So entram aqui vozes APROVADAS no bake-off. Nao e a lista do que existe nos
+# modelos, e a lista do que passou no ouvido. Uma voz fora daqui nao aparece
+# pro usuario, mesmo com o .onnx presente em models/tts/.
+#
+# A primeira de cada idioma e o padrao sugerido (o mesmo de `por_idioma`).
+catalogo:
+  pt:
+    - engine: kokoro
+      voz: pm_santa
+      rotulo: Santa (masculina)
+      nota: Melhor para ficcao. Padrao.
+    - engine: kokoro
+      voz: pm_alex
+      rotulo: Alex (masculina)
+      nota: Boa em texto contemporaneo; tropeca em nome proprio inventado.
+    - engine: kokoro
+      voz: pf_dora
+      rotulo: Dora (feminina)
+      nota: Unica voz feminina PT-BR disponivel. Boa em texto contemporaneo;
+        reprovada em fantasia com nomes inventados.
+  en:
+    - engine: kokoro
+      voz: af_heart
+      rotulo: Heart (feminina)
+      nota: Padrao.
+    - engine: kokoro
+      voz: af_bella
+      rotulo: Bella (feminina)
+    - engine: kokoro
+      voz: am_michael
+      rotulo: Michael (masculina)
+    - engine: piper
+      voz: en_US-hfc_female-medium
+      rotulo: HFC (feminina, modo leve)
+      nota: ~6x mais rapida que o Kokoro. Unica sobrevivente do Piper —
+        util em pre-render em lote ou com a maquina ocupada.
+
+kokoro:
+  modelo: models/tts/kokoro-v1.0.onnx
+  vozes: models/tts/voices-v1.0.bin
+  # O modelo pt-br do Kokoro tem exatamente 3 vozes (1F 2M): pf_dora pm_alex
+  # pm_santa. Nao existe uma quarta — todas as tres foram ao bake-off.
+
+piper:
+  # Um .onnx + .onnx.json por voz, todos em models/tts/.
+  pasta_modelos: models/tts
+  ruido: 0.667              # variacao natural da voz
+  ruido_w: 0.8              # variacao de duracao (prosodia)
+
+playback:
+  dispositivo_saida: default   # nome/indice do dispositivo (default = padrao do SO)
+  volume: 1.0
+
+# Valvula de escape pra nome proprio que o engine erra. O usuario edita isso
+# pela UI (Ajustes); vale por idioma. Aplicado em Sentence.speech, mantendo
+# Sentence.text intacto pro highlight na tela.
+# O M1 mostrou que isto NAO e refinamento: as vozes erram justamente os nomes
+# inventados (Nimrud, Antasurra, Erech) que a ficcao dele tem aos montes.
+pronuncias_arquivo: config/pronuncias.yaml

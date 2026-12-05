@@ -1,0 +1,101 @@
+# A.Idio Book — dependencias agrupadas por MARCO.
+#
+# Instale com Python 3.11:   py -3.11 -m venv .venv
+#                            .\.venv\Scripts\Activate.ps1
+#                            pip install -r requirements.txt
+#
+# Os blocos de marcos futuros estao comentados de proposito: no M1 nao faz
+# sentido baixar fastapi/pyinstaller. Descomente o bloco ao entrar no marco.
+#
+# REGRA: nada de torch, nada de CUDA. Toda inferencia e ONNX puro — e o que
+# faz o mesmo codigo rodar na RX 6750 XT daqui e na RTX 5070 Ti dele.
+
+# ---------- base (todos os marcos) ----------
+pydantic>=2.6
+PyYAML>=6.0
+numpy>=1.26
+rich>=13.7
+psutil>=5.9
+
+# ---------- M1: bake-off de vozes (o gate) ----------
+onnxruntime>=1.17          # CPU. GPU e extra opcional, ver nota no fim.
+kokoro-onnx>=0.4
+piper-tts>=1.2
+sounddevice>=0.4.6
+soundfile>=0.12            # WAV do bake-off e MP3 do cache. A wheel traz libsndfile 1.2.2,
+                           # que ESCREVE MP3 — medido no M4. Nada de ffmpeg.
+PyMuPDF>=1.24              # o bake-off le trechos REAIS dos livros dele
+
+# ---------- M4: TTS + render ----------
+# NADA NOVO. O M4 usa exatamente o que o bake-off do M1 ja exigia
+# (onnxruntime + kokoro-onnx + piper-tts + soundfile + psutil) — o que ele
+# acrescentou foi codigo, nao dependencia.
+
+# ---------- M5: player headless ----------
+# NADA NOVO tambem. O `sounddevice` ja veio no M1 (o bake-off toca preview) e e
+# tudo o que o stream persistente precisa; o resto do player e numpy + threads.
+
+# ---------- M2/M3: biblioteca + ingest ----------
+# O M2 (biblioteca + classificador) NAO precisou de nada novo: o catalogo usa
+# o sqlite3 da stdlib e o sniff usa o PyMuPDF que ja veio pro M1. A capa e
+# gerada pelo pixmap do PyMuPDF — por isso Pillow segue comentado.
+ebooklib>=0.18             # so 2 EPUBs no acervo, mas e o formato de melhor qualidade
+beautifulsoup4>=4.12       # o EPUB e HTML
+lingua-language-detector>=2.0   # PT/EN frase a frase; ver a nota abaixo
+# Pillow>=10.2             # thumbnail de capa
+#
+# NOTA sobre o `lingua`: `ingest/language.py` funciona SEM ele, caindo num
+# detector heuristico de palavras funcionais (PT vs EN e o caso facil da
+# deteccao de idioma — o dificil e PT vs ES, que nao esta em jogo). O pacote
+# carrega modelo de todos os idiomas no wheel, o que pesa no instalador do M9.
+# Manter ate medir os dois lado a lado em livro real; se empatarem, sai.
+
+# ---------- M6: UI ----------
+fastapi>=0.110
+uvicorn>=0.29
+websockets>=12.0
+pywebview>=5.0            # janela nativa; no Windows usa o WebView2 que ja vem
+                          # com o sistema — nao embute navegador no instalador.
+                          # Falhando, o `main.py ui` cai no navegador padrao.
+
+# ---------- M8: modulo OCR (instalador separado) ----------
+# Comentados de proposito: sao a capacidade OPCIONAL. `ingest/registry.py` liga
+# o OCR pela presenca de modules/ocr/ E por `ocr_reader.disponivel()`, entao
+# faltar qualquer um destes vira funcionalidade ausente, nunca crash.
+# Quem monta tudo (binario + tessdata + estes dois) e `scripts\get_ocr.ps1`.
+# pytesseract>=0.3.10      # wrapper; o binario Tesseract vai em modules/ocr/
+# Pillow>=10.0             # o pytesseract entrega a imagem ao Tesseract por ela
+
+# ---------- M9: empacotamento ----------
+# pyinstaller>=6.5
+
+# ---------- dev ----------
+# ATENCAO: o que esta aqui ESTA NO VENV que roda o PyInstaller, e o PyInstaller
+# empacota o que ele consegue importar — nao o que esta nesta secao. Dependencia
+# de desenvolvimento PODE acabar no instalador, e uma acabou (ver abaixo).
+pytest>=8.0
+ruff>=0.3
+httpx>=0.27               # `TestClient` do FastAPI (testes do M6).
+#
+# O httpx ENTRAVA no instalador, apesar de eu ter escrito aqui que nao entrava.
+# A auditoria de 2026-10-02 achou 65 modulos de httpx/httpcore no pacote, mais o
+# cacert.pem do certifi. O caminho: `rdflib/contrib/rdf4j/client.py` tem
+# `import httpx` no topo; o `rdflib/__init__.py` NAO importa `contrib`, mas o
+# PyInstaller varre submodulos e resolveu o import — e resolveu **so porque o
+# httpx estava no venv por causa dos testes**. No proprio rdflib o httpx e
+# `extra`, ou seja, ninguem o instalaria por dependencia.
+#
+# Num app que e offline por restricao, isso embarcava um cliente TLS com proxy,
+# SOCKS e lista de CAs: nao o uso, mas a CAPACIDADE de sair. Agora ha duas
+# travas: `excludes` no aidiobook.spec e `scripts/nada_de_rede.py`, que
+# DERRUBA O BUILD se httpx/httpcore/certifi voltarem ao pacote.
+#
+# A licao pra proxima dependencia de teste: afirmar "nao entra no instalador" e
+# uma afirmacao sobre o BUILD, nao sobre a intencao — tem que ser verificada no
+# artefato, e e por isso que a trava existe em codigo e nao em comentario.
+
+# ---------- extra OPCIONAL: aceleracao por GPU ----------
+# NAO instale junto com `onnxruntime` — os dois pacotes conflitam.
+# Só faz sentido para pre-render em lote e OCR, e exige
+# `descarregar_modelo_apos_min > 0` em config/performance.yaml.
+#   pip uninstall onnxruntime && pip install onnxruntime-directml

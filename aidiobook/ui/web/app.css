@@ -1,0 +1,1084 @@
+/* =========================================================================
+   A.Idio Book — tema e acessibilidade.
+
+   Acessibilidade aqui NAO e um modo separado que se liga. O usuario final e um
+   familiar, nao um dev: se o app so fica legivel depois de achar um menu, ele
+   nao fica legivel. Entao a folha inteira e construida em cima de duas
+   variaveis que o `app.yaml` governa — `--fs-base` e o par de contraste — e
+   qualquer coisa que nao respeite as duas e bug, nao preferencia.
+
+   As regras que valem para tudo daqui pra baixo:
+
+   1. **Nada em `px` para texto ou espaco.** Tudo em `rem`, e `rem` sai de
+      `--fs-base`. Um `px` solto e um pedaco da tela que ignora o controle de
+      tamanho — e sempre e justo o pedaco que ele precisava ler.
+   2. **Alvo de toque >= 44 px** (`--alvo`). Aqui `px` e proposital: e uma
+      medida do dedo/mouse, nao da fonte. Ela nao encolhe quando a fonte
+      encolhe.
+   3. **Cor nunca sozinha.** Todo estado tem forma alem de cor (borda, icone,
+      texto), porque `alto_contraste` existe justamente pra quem a cor nao
+      resolve.
+   4. **Foco sempre visivel.** Sem `outline: none` em lugar nenhum; navegar
+      inteiro no teclado e requisito, nao cortesia.
+   ========================================================================= */
+
+:root {
+  /* Governado por `acessibilidade.tamanho_fonte` (0.85 .. 1.6). O JS escreve
+     aqui e a UI inteira acompanha, porque tudo abaixo e rem. */
+  --fs-base: 1rem;
+
+  --alvo: 44px; /* ver regra 2 */
+  --raio: 0.5rem;
+  --gap: 0.75rem;
+  --borda-l: 1px;
+
+  --fonte: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --fonte-leitura: Georgia, "Iowan Old Style", "Times New Roman", serif;
+  --fonte-mono: ui-monospace, "Cascadia Mono", Consolas, monospace;
+
+  /* Claro (default). O escuro e o alto contraste so trocam estes valores. */
+  --fundo: #f6f5f3;
+  --superficie: #fff;
+  --superficie-2: #eceae6;
+  --texto: #1b1a18;
+  --texto-fraco: #5c5750;
+  --borda: #d3cec6;
+  --acento: #7a4b12;
+  --acento-texto: #fff;
+  --destaque: #ffe9a8; /* fundo da frase que esta sendo falada */
+  --destaque-borda: #b98900;
+  --erro: #8c1d18;
+  --ok: #1d5c2e;
+  --sombra: 0 1px 2px rgb(0 0 0 / 8%), 0 4px 12px rgb(0 0 0 / 6%);
+}
+
+/* `tema: auto` segue o sistema; `claro`/`escuro` mandam via [data-tema]. */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-tema="claro"]) {
+    --fundo: #16151a;
+    --superficie: #201f26;
+    --superficie-2: #2b2a33;
+    --texto: #ece9e4;
+    --texto-fraco: #a8a29a;
+    --borda: #3b3945;
+    --acento: #e0a86a;
+    --acento-texto: #16151a;
+    --destaque: #4a3a10;
+    --destaque-borda: #e0a86a;
+    --erro: #ff9d94;
+    --ok: #86d29b;
+    --sombra: 0 1px 2px rgb(0 0 0 / 40%), 0 4px 12px rgb(0 0 0 / 30%);
+  }
+}
+
+:root[data-tema="escuro"] {
+  --fundo: #16151a;
+  --superficie: #201f26;
+  --superficie-2: #2b2a33;
+  --texto: #ece9e4;
+  --texto-fraco: #a8a29a;
+  --borda: #3b3945;
+  --acento: #e0a86a;
+  --acento-texto: #16151a;
+  --destaque: #4a3a10;
+  --destaque-borda: #e0a86a;
+  --erro: #ff9d94;
+  --ok: #86d29b;
+  --sombra: 0 1px 2px rgb(0 0 0 / 40%), 0 4px 12px rgb(0 0 0 / 30%);
+}
+
+/* Alto contraste vem DEPOIS e por cima dos dois temas de proposito: quem liga
+   isso quer preto no branco, nao "o tema escuro um pouco mais forte". Bordas
+   engrossam junto — ver regra 3: sem cor de apoio, a forma tem que carregar. */
+:root[data-contraste="alto"] {
+  --fundo: #fff;
+  --superficie: #fff;
+  --superficie-2: #f0f0f0;
+  --texto: #000;
+  --texto-fraco: #000;
+  --borda: #000;
+  --acento: #00307a;
+  --acento-texto: #fff;
+  --destaque: #ff0;
+  --destaque-borda: #000;
+  --erro: #a00000;
+  --ok: #005c1a;
+  --sombra: none;
+  --borda-l: 2px;
+}
+
+:root[data-contraste="alto"][data-tema="escuro"] {
+  --fundo: #000;
+  --superficie: #000;
+  --superficie-2: #141414;
+  --texto: #fff;
+  --texto-fraco: #fff;
+  --borda: #fff;
+  --acento: #ffd34d;
+  --acento-texto: #000;
+  --destaque: #003a8c;
+  --destaque-borda: #fff;
+  --erro: #ff8d85;
+  --ok: #7dff9e;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  font-size: var(--fs-base);
+}
+
+body {
+  margin: 0;
+  font-family: var(--fonte);
+  font-size: 1rem;
+  line-height: 1.55;
+  color: var(--texto);
+  background: var(--fundo);
+  /* Grade da casca: cabecalho, conteudo rolavel, barra do player fixa. A barra
+     fica FORA da area que rola pra continuar alcancavel em qualquer tela.
+
+     `height` e nao `min-height`: com `min-height` a casca CRESCE junto com o
+     conteudo, a `main` nunca chega a rolar sozinha e quem rola e a pagina
+     inteira — levando o rodape pra baixo da dobra. Era o bug que ele achou
+     ("o player nao ta fixo, se a tela for grande dms ele desce junto").
+
+     `dvh` depois de `vh`: no celular a barra de endereco do navegador some e
+     volta, e `100vh` fica maior que a tela visivel enquanto ela esta la.
+     Navegador sem `dvh` fica com a linha anterior. */
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  height: 100vh;
+  height: 100dvh;
+}
+
+/* --- foco (regra 4) ------------------------------------------------------ */
+:focus-visible {
+  outline: 3px solid var(--acento);
+  outline-offset: 2px;
+  border-radius: 0.25rem;
+}
+
+/* Quem desliga animacao no sistema costuma ter motivo clinico. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* Visivel so pro leitor de tela. */
+.so-leitor {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* O "pular para o conteudo" aparece quando recebe foco pelo Tab. */
+.pular {
+  position: absolute;
+  left: 0.5rem;
+  top: -4rem;
+  z-index: 100;
+  padding: 0.6rem 1rem;
+  background: var(--acento);
+  color: var(--acento-texto);
+  border-radius: var(--raio);
+  transition: top 0.15s;
+}
+.pular:focus {
+  top: 0.5rem;
+}
+
+/* --- cabecalho e navegacao ----------------------------------------------- */
+header.topo {
+  display: flex;
+  align-items: center;
+  gap: var(--gap);
+  padding: 0.5rem 1rem;
+  background: var(--superficie);
+  border-bottom: var(--borda-l) solid var(--borda);
+}
+
+.marca {
+  font-size: 1.05rem;
+  font-weight: 700;
+  margin: 0;
+  white-space: nowrap;
+}
+
+nav.abas {
+  display: flex;
+  gap: 0.25rem;
+  flex-wrap: wrap;
+  flex: 1;
+}
+
+nav.abas a {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-height: var(--alvo);
+  padding: 0 0.9rem;
+  border-radius: var(--raio);
+  border: var(--borda-l) solid transparent;
+  color: var(--texto);
+  text-decoration: none;
+  font-size: 0.95rem;
+}
+
+nav.abas a:hover {
+  background: var(--superficie-2);
+}
+
+/* Aba ativa: cor E borda E peso. Nunca so cor (regra 3). */
+nav.abas a[aria-current="page"] {
+  background: var(--superficie-2);
+  border-color: var(--borda);
+  font-weight: 700;
+  box-shadow: inset 0 -3px 0 var(--acento);
+}
+
+/* --- conteudo ------------------------------------------------------------ */
+main {
+  overflow-y: auto;
+  /* Bloco contenedor das `.so-leitor` que vivem DENTRO das telas.
+
+     Sem isto, um filho `position: absolute` sem ancestral posicionado se
+     ancora na pagina inteira — entao ele NAO e clipado pelo `overflow-y`
+     acima e estica a altura rolavel do documento ate o fim do conteudo. Com
+     o PROLOGO de `A Queda dos Anjos` (1.335 frases) isso dava uma SEGUNDA
+     barra de rolagem, e rolar a pagina arrastava a casca inteira: o cabecalho
+     e a barra do player saiam da tela. Medido: documento 57.537 px num
+     viewport de 1.030. O `clip` do `.so-leitor` esconde a PINTURA, nao tira
+     da conta de rolagem.
+
+     `overflow: hidden` na `main` NAO conserta (absoluto escapa de quem nao e
+     bloco contenedor); `contain: paint` conserta pelo mesmo motivo que isto. */
+  position: relative;
+  padding: 1.25rem 1rem 2rem;
+  /* Item de grid tem `min-height: auto`, que se recusa a encolher abaixo do
+     conteudo — o `overflow-y` acima nao vale nada sem isto. */
+  min-height: 0;
+}
+
+.limite {
+  max-width: 68rem;
+  margin: 0 auto;
+}
+
+h1,
+h2,
+h3 {
+  line-height: 1.25;
+  margin: 0 0 0.75rem;
+}
+h1 {
+  font-size: 1.5rem;
+}
+h2 {
+  font-size: 1.2rem;
+}
+
+.fraco {
+  color: var(--texto-fraco);
+}
+
+/* --- controles ----------------------------------------------------------- */
+button,
+select,
+input[type="text"],
+input[type="search"] {
+  font: inherit;
+  min-height: var(--alvo);
+  padding: 0.35rem 0.9rem;
+  color: var(--texto);
+  background: var(--superficie);
+  border: var(--borda-l) solid var(--borda);
+  border-radius: var(--raio);
+}
+
+button {
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  min-width: var(--alvo);
+}
+
+button:hover:not(:disabled) {
+  background: var(--superficie-2);
+}
+
+button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+button.primario {
+  background: var(--acento);
+  color: var(--acento-texto);
+  border-color: var(--acento);
+  font-weight: 600;
+}
+
+input[type="range"] {
+  min-height: var(--alvo);
+  accent-color: var(--acento);
+}
+
+/* --- a barra do player --------------------------------------------------- */
+/* A barra ocupa a largura da janela (o fundo e a borda tem que ir de ponta a
+   ponta), mas o CONTEUDO dela para na mesma coluna do resto do app. Sem o
+   `max-width`, numa tela larga a frase em curso atravessava 1.900 px sozinha,
+   desalinhada de todo o texto acima dela — e uma linha dessa largura e
+   desconfortavel de ler mesmo quando cabe. O `margin: 0 auto` centraliza junto
+   com a `.limite` do conteudo. */
+footer.barra {
+  display: flex;
+  align-items: center;
+  gap: var(--gap);
+  padding: 0.5rem 1rem;
+  background: var(--superficie);
+  border-top: var(--borda-l) solid var(--borda);
+  box-shadow: var(--sombra);
+}
+
+footer.barra > * {
+  flex: none;
+}
+
+footer.barra .agora {
+  flex: 1 1 auto;
+  min-width: 0;
+  /* A coluna da `.limite` menos o espaco dos botoes: o titulo e a frase ficam
+     alinhados com o texto do Leitor em vez de comecarem na borda da janela. */
+  max-width: 44rem;
+  margin-left: auto;
+}
+
+footer.barra #b-rapido {
+  margin-right: auto;
+}
+
+footer.barra .titulo-agora {
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+footer.barra .frase-agora {
+  font-size: 0.9rem;
+  color: var(--texto-fraco);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.progresso {
+  height: 0.5rem;
+  background: var(--superficie-2);
+  border: var(--borda-l) solid var(--borda);
+  border-radius: 999px;
+  overflow: hidden;
+}
+
+.progresso > i {
+  display: block;
+  height: 100%;
+  background: var(--acento);
+}
+
+/* --- avisos -------------------------------------------------------------- */
+#avisos {
+  position: fixed;
+  right: 1rem;
+  bottom: 5rem;
+  z-index: 50;
+  display: grid;
+  gap: 0.5rem;
+  max-width: min(28rem, 90vw);
+}
+
+.aviso {
+  padding: 0.7rem 0.9rem;
+  border-radius: var(--raio);
+  border: var(--borda-l) solid var(--borda);
+  background: var(--superficie);
+  box-shadow: var(--sombra);
+}
+
+/* Erro traz a palavra "Erro" no texto, nao so a cor da borda (regra 3). */
+.aviso.erro {
+  border-color: var(--erro);
+  border-left-width: 4px;
+}
+
+/* --- estado da conexao --------------------------------------------------- */
+.conexao {
+  font-size: 0.85rem;
+  color: var(--texto-fraco);
+  white-space: nowrap;
+}
+
+.conexao[data-ligado="nao"] {
+  color: var(--erro);
+  font-weight: 600;
+}
+
+/* --- tela Biblioteca ------------------------------------------------------ */
+.biblio-topo {
+  display: flex;
+  gap: var(--gap);
+  align-items: center;
+  margin-bottom: 1rem;
+  flex-wrap: wrap;
+}
+
+.biblio-topo input[type="search"] {
+  flex: 1;
+  min-width: 12rem;
+}
+
+/* `hidden` tem que vencer o `display` de qualquer classe. Sem isto,
+   `.grade { display: grid }` e `.leitor-topo { display: flex }` ignoravam o
+   atributo: o cabecalho do Leitor continuava na tela sem livro aberto. */
+[hidden] {
+  display: none !important;
+}
+
+/* Navegacao por pasta: "Todas as pastas › Classicos › Gregos". */
+.biblio-trilha ol {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem;
+  margin: 0 0 0.75rem;
+  padding: 0;
+  list-style: none;
+}
+.biblio-trilha li + li::before {
+  content: "›";
+  margin-right: 0.25rem;
+  color: var(--texto-fraco);
+}
+.biblio-trilha button {
+  min-height: var(--alvo);
+  padding: 0 0.6rem;
+  background: transparent;
+  border: var(--borda-l) solid transparent;
+  border-radius: var(--raio);
+  color: var(--acento);
+  text-decoration: underline;
+  cursor: pointer;
+}
+.biblio-trilha button[aria-current] {
+  color: var(--texto);
+  text-decoration: none;
+  font-weight: 700;
+  cursor: default;
+}
+
+/* A pasta se distingue do livro pela FORMA (borda grossa a esquerda) e pelo
+   texto "N livros", nao so pela cor — regra 3. */
+.cartao-pasta {
+  min-height: 5rem;
+  border-left-width: 0.4rem;
+  border-left-color: var(--acento);
+}
+
+/* `auto-fill` + `minmax` em rem: a grade reflui sozinha quando ele aumenta a
+   fonte. Com colunas fixas, fonte grande = titulo cortado, que e exatamente o
+   que o controle de tamanho existia pra evitar. */
+.grade {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr));
+  gap: var(--gap);
+  margin-bottom: 2rem;
+}
+
+/* O cartao e um <button>: reset do visual de botao, mantendo o comportamento. */
+.cartao {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0.35rem;
+  min-height: 9rem;
+  padding: 0.9rem;
+  text-align: left;
+  background: var(--superficie);
+  border: var(--borda-l) solid var(--borda);
+  border-radius: var(--raio);
+  box-shadow: var(--sombra);
+}
+
+.cartao:hover {
+  border-color: var(--acento);
+}
+
+/* A "capa" e tipografica — ver o comentario no topo de telas/biblioteca.js. */
+.cartao-titulo {
+  font-size: 1.05rem;
+  font-weight: 700;
+  line-height: 1.25;
+  /* 3 linhas e corta: titulo de PDF as vezes traz a ficha catalografica
+     inteira, e um cartao de 40 linhas quebraria a grade. */
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.cartao-autor,
+.cartao-rodape {
+  font-size: 0.85rem;
+  color: var(--texto-fraco);
+}
+
+.cartao-trecho {
+  font-family: var(--fonte-leitura);
+  font-size: 0.9rem;
+  font-style: italic;
+  color: var(--texto-fraco);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.cartao-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  align-items: center;
+  margin-top: auto; /* empurra a meta pro rodape do cartao */
+  font-size: 0.8rem;
+}
+
+/* Etiquetas: borda + texto, nunca so cor de fundo (regra 3). */
+.tag {
+  padding: 0.1rem 0.5rem;
+  border: var(--borda-l) solid var(--borda);
+  border-radius: 999px;
+  white-space: nowrap;
+}
+.tag.tecnico {
+  border-color: var(--acento);
+}
+.tag.scan,
+.tag.ilegivel {
+  border-color: var(--erro);
+  border-style: dashed;
+}
+.tag.imagem,
+.tag.desconhecido {
+  border-style: dotted;
+}
+.tag.ausente {
+  border-color: var(--erro);
+  font-weight: 600;
+}
+.tag.lido {
+  border-color: var(--ok);
+  color: var(--ok);
+  font-weight: 600;
+}
+.tag.andamento {
+  border-color: var(--acento);
+  border-style: dashed;
+}
+
+.continuar .grade {
+  grid-template-columns: repeat(auto-fill, minmax(19rem, 1fr));
+}
+
+/* --- tela Leitor ---------------------------------------------------------- */
+.leitor-topo {
+  display: flex;
+  gap: var(--gap);
+  align-items: center;
+  flex-wrap: wrap;
+  margin-bottom: 1rem;
+}
+
+.leitor-topo select {
+  flex: 1;
+  min-width: 12rem;
+  max-width: 34rem;
+}
+
+/* Linha propria: "3 de 12 capitulos lidos" nao deve espremer os botoes. */
+.leitor-progresso {
+  flex-basis: 100%;
+  margin: 0;
+  color: var(--texto-fraco);
+}
+.leitor-progresso:empty {
+  display: none;
+}
+
+.leitor-desfazer {
+  flex-basis: 100%;
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: var(--gap);
+  flex-wrap: wrap;
+}
+
+/* "Voce parou aqui": rotulo ESCRITO antes da frase, alem do destaque — quem
+   nao distingue cor le a palavra. Some quando a leitura anda. */
+.frase.parou::before {
+  content: "Você parou aqui ▸ ";
+  font-family: var(--fonte);
+  font-size: 0.85em;
+  font-weight: 700;
+  color: var(--acento);
+}
+
+/* Serifada e com medida curta: sao 130 min de texto por capitulo, e a linha
+   longa e o que cansa a vista antes do conteudo. */
+.texto {
+  font-family: var(--fonte-leitura);
+  font-size: 1.15rem;
+  line-height: 1.75;
+  max-width: 40rem;
+  margin: 0 auto;
+}
+
+.frase {
+  cursor: pointer;
+  border-radius: 0.2rem;
+  /* A transicao e do fundo so; `prefers-reduced-motion` la em cima ja zera
+     tudo isto pra quem pediu. */
+  transition: background-color 0.2s;
+}
+
+.frase:hover {
+  background: var(--superficie-2);
+}
+
+/* Ja ouvida (1.3.0): sublinhado PONTILHADO. A forma carrega o sentido, a cor
+   (o verde de "ok") so ajuda — regra 3. Sem fundo de proposito: fundo e o
+   destaque da frase falada, e as duas tem que continuar distinguiveis. */
+.frase.ouvida {
+  text-decoration: underline dotted var(--ok);
+  text-decoration-thickness: 2px;
+  text-underline-offset: 0.3em;
+}
+
+/* A frase falada: fundo E borda embaixo. Fundo sozinho some em alto contraste
+   monocromatico e para quem nao distingue o amarelo (regra 3). */
+.frase.falando {
+  background: var(--destaque);
+  box-shadow: 0 2px 0 var(--destaque-borda);
+  color: var(--texto);
+}
+
+/* --- tela Ajustes --------------------------------------------------------- */
+.ajuste {
+  border: var(--borda-l) solid var(--borda);
+  border-radius: var(--raio);
+  background: var(--superficie);
+  padding: 1rem 1.25rem 1.25rem;
+  margin-bottom: 1.25rem;
+  max-width: 46rem;
+}
+
+.ajuste h2 {
+  margin-bottom: 0.25rem;
+}
+
+/* "vale na hora" / "vale no proximo livro". Sem isto, mexer na voz e nao ouvir
+   diferenca e indistinguivel de defeito. */
+.quando {
+  margin: 0 0 1rem;
+  font-size: 0.9rem;
+  font-style: italic;
+}
+
+.campo {
+  display: flex;
+  align-items: center;
+  gap: var(--gap);
+  flex-wrap: wrap;
+  margin-bottom: 0.75rem;
+}
+
+/* Rotulo com largura fixa em rem: alinha os controles em coluna e acompanha o
+   tamanho da fonte, em vez de desalinhar quando ele aumenta o texto. */
+.campo > label {
+  flex: 0 0 14rem;
+  max-width: 100%;
+}
+
+.campo input[type="range"] {
+  flex: 1;
+  min-width: 10rem;
+}
+
+/* Checkbox precisa de tamanho proprio: o padrao do navegador tem ~13 px e nao
+   acompanha `--fs-base`, o que quebraria a regra do alvo de 44 px. */
+.campo input[type="checkbox"] {
+  width: 1.6rem;
+  height: 1.6rem;
+  min-height: 1.6rem;
+  accent-color: var(--acento);
+}
+
+.lista-pastas {
+  list-style: none;
+  padding: 0;
+  margin: 0 0 1rem;
+}
+
+.lista-pastas li {
+  display: flex;
+  align-items: center;
+  gap: var(--gap);
+  padding: 0.35rem 0;
+  border-bottom: var(--borda-l) solid var(--borda);
+  word-break: break-all;
+}
+
+.lista-pastas li > span {
+  flex: 1;
+  font-family: var(--fonte-mono);
+  font-size: 0.9rem;
+}
+
+.pronuncias {
+  display: grid;
+  gap: 0.5rem;
+  margin-bottom: 1rem;
+}
+
+.par {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.par input {
+  flex: 1;
+  min-width: 8rem;
+}
+
+/* --- tela Desempenho ------------------------------------------------------ */
+.medidor-vivo {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
+  gap: var(--gap);
+  margin-bottom: 1rem;
+  max-width: 46rem;
+}
+
+.cartao-medida {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  padding: 0.8rem 1rem;
+  border: var(--borda-l) solid var(--borda);
+  border-radius: var(--raio);
+  background: var(--superficie);
+}
+
+.cartao-medida strong {
+  font-size: 1.6rem;
+  line-height: 1.1;
+  /* Tabular: sem isto o numero "pula" de largura a cada segundo e o painel
+     inteiro treme — 1 atualizacao por segundo por quatro cartoes. */
+  font-variant-numeric: tabular-nums;
+}
+
+.cartao-medida span:last-child {
+  font-size: 0.8rem;
+}
+
+.mono {
+  font-family: var(--fonte-mono);
+  font-size: 0.85rem;
+  word-break: break-word;
+}
+
+.ajuda {
+  flex: 1 0 100%;
+  margin: 0.1rem 0 0;
+  font-size: 0.85rem;
+}
+
+/* --- tela Exportar -------------------------------------------------------- */
+/* Campo cujo controle e largo demais pro rotulo de 14rem ficar ao lado: o
+   rotulo ganha a linha inteira e o controle divide a de baixo com o botao.
+
+   Nasceu do `<select>` de livros. Um `<select>` se dimensiona pela OPCAO mais
+   longa, e titulo de livro passa de 50 caracteres — sem teto ele virava uma
+   barra atravessando o cartao e empurrava o "Preparar" pra linha seguinte.
+   `min-width: 0` e o par obrigatorio disso: sem ele a largura intrinseca do
+   conteudo ganha da celula e o teto nao vale nada. */
+.campo.empilhado {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  max-width: 46rem;
+}
+
+.campo.empilhado > label {
+  grid-column: 1 / -1;
+  flex: none;
+  margin-bottom: 0.25rem;
+}
+
+.campo.empilhado > select {
+  min-width: 0;
+  width: 100%;
+}
+
+/* "Deixar um livro pronto" (M7). O andamento fica numa caixa propria porque
+   ele se repinta sozinho a cada aviso do WebSocket: trocar os filhos de um
+   container dedicado nao mexe no <select> onde ele acabou de escolher o livro. */
+.preparo-andamento {
+  display: grid;
+  gap: 0.35rem;
+  max-width: 46rem;
+  margin-top: 0.75rem;
+}
+
+.preparo-andamento:empty {
+  margin-top: 0;
+}
+
+.preparo-andamento progress {
+  width: 100%;
+  max-width: 28rem;
+  height: 0.9rem;
+}
+
+/* Texto de erro numa tela (o `.aviso.erro` e o da bandeja, que some sozinho).
+   Aqui o erro FICA: "nao consegui preparar" precisa continuar legivel depois
+   que ele volta pra tela. */
+.erro {
+  color: var(--erro);
+  font-weight: 600;
+}
+
+.exportaveis {
+  display: grid;
+  gap: 0.25rem;
+  max-width: 46rem;
+  margin-bottom: 1rem;
+}
+
+.exportavel {
+  display: flex;
+  align-items: center;
+  gap: var(--gap);
+  padding: 0.4rem 0.6rem;
+  border: var(--borda-l) solid var(--borda);
+  border-radius: var(--raio);
+  background: var(--superficie);
+}
+
+.exportavel-nome {
+  flex: 1;
+  min-width: 12rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* O player nativo do navegador, numa linha propria quando o espaco aperta.
+   Nao e estilizavel por dentro — e tudo bem: o controle do sistema ja vem com
+   teclado, leitor de tela e barra de progresso que ele ja conhece de outros
+   sites. Reimplementar isso seria pior, nao melhor. */
+.exportavel audio {
+  flex: 1 0 16rem;
+  height: var(--alvo);
+  max-width: 100%;
+}
+
+@media (max-width: 48rem) {
+  .exportavel {
+    flex-wrap: wrap;
+  }
+}
+
+/* Nasceu pro <a download> da tela Exportar; hoje veste tambem os <button> de
+   "Guardar" e "Abrir a pasta", que fazem o mesmo papel visual. O alvo de 44 px
+   (regra 2) vale pros dois. */
+.botao {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: var(--alvo);
+  min-width: var(--alvo);
+  padding: 0 0.9rem;
+  border: var(--borda-l) solid var(--acento);
+  border-radius: var(--raio);
+  background: var(--acento);
+  color: var(--acento-texto);
+  font-weight: 600;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+/* "Já guardado" e "ainda não" ficam legiveis, so que apagados: sumir com o
+   botao mudaria o numero de colunas de linha pra linha e a lista viraria
+   uma escada. */
+.botao:disabled {
+  border-color: var(--borda);
+  background: var(--superficie-2);
+  color: var(--texto-fraco);
+  cursor: default;
+}
+
+/* Apagar arquivo nao pode ter o mesmo peso visual de guardar. Contorno em vez
+   de fundo cheio, e a palavra ja diz o que faz — cor sozinha nao serve pra
+   quem usa alto contraste. */
+.botao-perigo {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: var(--alvo);
+  padding: 0 0.9rem;
+  border: var(--borda-l) solid var(--erro);
+  border-radius: var(--raio);
+  background: transparent;
+  color: var(--erro);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.bloco-livro {
+  margin: 1rem 0 1.5rem;
+}
+
+.bloco-livro h3 {
+  margin-bottom: 0.25rem;
+}
+
+/* O caminho e o botao que abre ele, lado a lado — e a resposta ao "ter um
+   botao de localizar no diretorio o arquivo". */
+.caminho {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--gap);
+  margin: 0.75rem 0;
+}
+
+.pastas {
+  display: grid;
+  gap: 0.75rem;
+  margin-top: 1rem;
+}
+
+.pasta {
+  padding: 0.75rem 0.9rem;
+  border: var(--borda-l) solid var(--borda);
+  border-radius: var(--raio);
+  background: var(--superficie);
+}
+
+.pasta h3 {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.pasta p {
+  margin: 0.25rem 0;
+}
+
+.pasta-tamanho {
+  font-weight: 600;
+}
+
+.pasta code {
+  display: block;
+  overflow-x: auto;
+  margin: 0.4rem 0;
+}
+
+.acoes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 0.6rem;
+}
+
+/* --- a caixa do botao X --------------------------------------------------- */
+.modal-fundo {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  display: grid;
+  place-items: center;
+  padding: 1rem;
+  background: rgb(0 0 0 / 55%);
+}
+
+.modal {
+  background: var(--superficie);
+  color: var(--texto);
+  border: var(--borda-l) solid var(--borda);
+  border-radius: var(--raio);
+  box-shadow: var(--sombra);
+  padding: 1.25rem 1.5rem;
+  max-width: 30rem;
+}
+
+.modal h2 {
+  margin-top: 0;
+}
+
+.modal-botoes {
+  display: flex;
+  gap: var(--gap);
+  flex-wrap: wrap;
+  margin-top: 1rem;
+}
+
+/* Em alto contraste a sombra some, entao a borda tem que segurar sozinha a
+   separacao entre a caixa e a pagina atras. */
+:root[data-contraste="alto"] .modal {
+  border-width: 3px;
+}
+
+/* --- telas em construcao ------------------------------------------------- */
+.stub {
+  border: 2px dashed var(--borda);
+  border-radius: var(--raio);
+  padding: 2rem 1.5rem;
+  text-align: center;
+  color: var(--texto-fraco);
+}
+
+/* --- telas estreitas ----------------------------------------------------- */
+@media (max-width: 40rem) {
+  header.topo {
+    flex-wrap: wrap;
+  }
+  nav.abas a {
+    padding: 0 0.6rem;
+  }
+  footer.barra .frase-agora {
+    display: none;
+  }
+}
