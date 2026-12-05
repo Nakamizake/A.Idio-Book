@@ -43,7 +43,7 @@ O instalador **não é assinado**, então o SmartScreen do Windows vai avisar.
 Cada release traz o SHA-256 do instalador; dá pra conferir o download com:
 
 ```powershell
-Get-FileHash "A.Idio Book Setup 1.3.0.exe"
+Get-FileHash ".\A.Idio.Book.Setup.1.3.0.exe"
 ```
 
 Requisitos: Windows 10/11 64 bits (testado no Windows 11), uns 700 MB de disco

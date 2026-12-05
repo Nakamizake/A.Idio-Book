@@ -43,7 +43,7 @@ The installer is **not code-signed**, so Windows SmartScreen will warn about it.
 Each release lists the installer's SHA-256; you can check your download with:
 
 ```powershell
-Get-FileHash "A.Idio Book Setup 1.3.0.exe"
+Get-FileHash ".\A.Idio.Book.Setup.1.3.0.exe"
 ```
 
 Requirements: Windows 10/11 64-bit (tested on Windows 11), about 700 MB of disk for the program plus
