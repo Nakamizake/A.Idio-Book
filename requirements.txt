@@ -58,6 +58,13 @@ pywebview>=5.0            # janela nativa; no Windows usa o WebView2 que ja vem
                           # com o sistema — nao embute navegador no instalador.
                           # Falhando, o `main.py ui` cai no navegador padrao.
 
+# ---------- 1.4.0: conectar celular ----------
+# So carregados quando ele liga "Permitir conectar o celular" (import tardio).
+# Nenhum dos dois fala com a internet: `cryptography` gera o certificado TLS
+# do PC e `segno` desenha o QR (Python puro, sem dependencias).
+cryptography>=43
+segno>=1.6
+
 # ---------- M8: modulo OCR (instalador separado) ----------
 # Comentados de proposito: sao a capacidade OPCIONAL. `ingest/registry.py` liga
 # o OCR pela presenca de modules/ocr/ E por `ocr_reader.disponivel()`, entao

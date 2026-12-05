@@ -127,12 +127,26 @@ class Janela(_Base):
     ao_fechar: str = "perguntar"  # perguntar | sair | continuar
 
 
+class Celular(_Base):
+    """"Conectar o celular" (1.4.0). DESLIGADO por padrao.
+
+    Ligado, o app abre uma segunda porta, desta vez na rede da casa (HTTPS,
+    so IP privado, so celular pareado) — ver `aidiobook/conexao/`. Desligado,
+    nada escuta fora do 127.0.0.1, exatamente como ate a 1.3.0.
+    """
+
+    permitir: bool = False
+    # Porta fixa pra que o celular lembrado ache o PC de novo sem QR.
+    porta: int = 47800
+
+
 class App(_Base):
     biblioteca: Biblioteca = Field(default_factory=Biblioteca)
     leitor: Leitor = Field(default_factory=Leitor)
     retomada: Retomada = Field(default_factory=Retomada)
     acessibilidade: Acessibilidade = Field(default_factory=Acessibilidade)
     janela: Janela = Field(default_factory=Janela)
+    celular: Celular = Field(default_factory=Celular)
 
 
 # --------------------------------------------------------------------------- #

@@ -354,6 +354,34 @@ def criar_app(runtime: Runtime, *, token: str = "", controle: Any = None) -> Fas
             str(payload.get("book_id", "")), _inteiro(payload.get("idx"))
         )
 
+    # -- conectar celular (1.4.0) ------------------------------------------- #
+    # So a janela liga, desliga e pareia. Nenhuma destas rotas existe no
+    # servidor da rede: um celular nao pode parear outro nem ligar a opcao.
+    @app.get("/api/celular")
+    def celular() -> dict:
+        return runtime.conexao.status()
+
+    @app.post("/api/celular/permitir")
+    def celular_permitir(payload: dict) -> dict:
+        return runtime.conexao.permitir(bool(payload.get("permitir")))
+
+    @app.post("/api/celular/parear")
+    def celular_parear() -> dict:
+        return runtime.conexao.novo_qr()
+
+    @app.post("/api/celular/parear/cancelar")
+    def celular_cancelar() -> dict:
+        return runtime.conexao.cancelar_qr()
+
+    @app.post("/api/celular/revogar")
+    def celular_revogar(payload: dict) -> dict:
+        return runtime.conexao.revogar(str(payload.get("id", "")))
+
+    @app.post("/api/ouvir_aqui")
+    def ouvir_aqui() -> dict:
+        """O "Ouvir aqui" da barra do PC: traz o audio do celular de volta."""
+        return runtime.ouvir_aqui()
+
     # -- eventos ------------------------------------------------------------ #
     @app.websocket("/ws")
     async def ws(websocket: WebSocket) -> None:

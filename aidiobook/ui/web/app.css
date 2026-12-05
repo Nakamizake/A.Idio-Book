@@ -763,6 +763,39 @@ footer.barra .frase-agora {
   font-size: 0.9rem;
 }
 
+/* O `button:hover:not(:disabled)` geral vence o `button.primario` (pseudo-
+   classe pesa mais que classe) e pintava o fundo escuro por baixo do texto
+   escuro do botao principal: "Salvar" ficava ilegivel justo com o mouse em
+   cima. Achado na verificacao da 1.4.0. */
+button.primario:hover:not(:disabled) {
+  background: var(--acento);
+  filter: brightness(1.1);
+}
+
+/* "Conectar um celular" (1.4.0). Fundo branco fixo no QR, mesmo no tema
+   escuro: leitor de QR precisa do contraste escuro-sobre-claro. */
+.qr {
+  margin: 0.75rem 0 1rem;
+}
+
+.qr-img {
+  display: block;
+  background: #fff;
+  padding: 0.5rem;
+  border-radius: 0.5rem;
+  margin: 0.5rem 0;
+  image-rendering: pixelated;
+}
+
+/* "Ouvindo em <celular>", dentro da barra do player. */
+.saida {
+  display: flex;
+  align-items: center;
+  gap: var(--gap);
+  margin-top: 0.25rem;
+  font-size: 0.9rem;
+}
+
 .pronuncias {
   display: grid;
   gap: 0.5rem;

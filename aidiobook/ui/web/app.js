@@ -200,6 +200,12 @@ const App = (() => {
         aplicarAcessibilidade(ev.acessibilidade);
       }
       if (ev.tipo === "agora") estado.agora = ev;
+      // A saida tambem vem dentro de cada `agora`, mas o evento proprio chega
+      // antes — e e o que faz o "Ouvindo em…" aparecer no mesmo instante.
+      if (ev.tipo === "saida") {
+        estado.saida = ev;
+        if (estado.agora) estado.agora.saida = ev;
+      }
       // `livro` chega quando outro livro e aberto. Sem tratar aqui, o `estado`
       // continuava com o retrato de quando a aba conectou e a barra mostrava
       // "(sem titulo)" com o livro tocando — o `status` completo so vem quando
@@ -226,7 +232,7 @@ const App = (() => {
       }
       if (ev.tipo === "erro") avisar(ev.msg, true);
       if (ev.tipo === "aviso") avisar(ev.msg, false);
-      if (["agora", "status", "livro"].includes(ev.tipo)) pintarBarra();
+      if (["agora", "status", "livro", "saida"].includes(ev.tipo)) pintarBarra();
       despachar(ev);
     };
 
@@ -433,6 +439,12 @@ const App = (() => {
     // leitor de tela anuncia "Pausar" sem dizer se esta tocando ou nao.
     b.setAttribute("aria-pressed", String(tocando));
     document.getElementById("velocidade-agora").textContent = `${a.velocidade}x`;
+
+    // Com o audio no celular os botoes continuam valendo (o servidor os manda
+    // pro celular); o que muda e dizer ONDE esta tocando, e oferecer a volta.
+    const s = a.saida || estado.saida || { no_pc: true };
+    document.getElementById("saida").hidden = !!s.no_pc;
+    document.getElementById("saida-texto").textContent = s.no_pc ? "" : `Ouvindo em ${s.nome}`;
   }
 
   function ligarBarra() {
@@ -446,6 +458,10 @@ const App = (() => {
     for (const [id, fn] of Object.entries(cliques)) {
       document.getElementById(id).addEventListener("click", fn);
     }
+    document.getElementById("b-ouvir-aqui").addEventListener("click", async () => {
+      const r = await api("/api/ouvir_aqui", {});
+      if (r.ok === false) avisar(r.erro || "Não deu pra trazer o áudio de volta.", true);
+    });
   }
 
   // -- caixas de dialogo --------------------------------------------------

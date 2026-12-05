@@ -150,6 +150,16 @@ class Runtime:
         self._visto: int | None = None  # frase audivel na volta anterior
         self._ultima_grifada: int | None = None  # indice; o `fim` se repete
 
+        # Onde o livro esta TOCANDO: `None` = neste PC; senao o celular (um
+        # `conexao.pareamento.Dispositivo`). Ver "Saida" mais abaixo.
+        self._saida: Any = None
+        self._remoto_estado = "pausado"
+        self._remoto_ord: int | None = None
+        self._remoto_em = 0.0
+        self._ouvidos_remotos = 0.0
+        # "Conectar celular" (1.4.0). Nasce sob demanda, como o preparador.
+        self._conexao: Any = None
+
         self._parar = threading.Event()
         self._vigia: threading.Thread | None = None
         # A fila do "deixe este livro pronto" (M7). Nasce sob demanda: um app
@@ -192,6 +202,10 @@ class Runtime:
         # consertar.
         if self._preparador is not None:
             self._preparador.fechar()
+        # O servidor da rede antes do livro: um celular pedindo audio no meio do
+        # fechamento acharia um player pela metade.
+        if self._conexao is not None:
+            self._conexao.fechar()
         self.fechar_livro()
         self._catalogo.fechar()
 
@@ -309,6 +323,12 @@ class Runtime:
         with self._lock:
             player, self._player, self._doc = self._player, None, None
             self._caminho = None
+            saida, self._saida = self._saida, None
+        if saida is not None:
+            # O celular tocava ESTE livro; com ele fechado, nao ha o que tocar.
+            # O aviso faz o celular parar em vez de pedir audio de um livro que
+            # nao existe mais aqui.
+            self._publicar_saida()
         if player is None:
             return
         self._salvar_progresso(player, forcar=True)
@@ -337,6 +357,7 @@ class Runtime:
 
         p = self._catalogo.progresso(bid)
         self._ouvidos_base = p.ouvidos_s if p else 0.0
+        self._ouvidos_remotos = 0.0
         self._retomado = False
         indice = 0
         if p is not None and not trilha.vazia:
@@ -463,12 +484,20 @@ class Runtime:
         sendo a mesma leitura.
         """
         a = player.agora()
-        estado = a.estado.value
+        self._contar_leitura(player, a.indice, a.estado.value)
+
+    def _contar_leitura(self, player: Any, i: int, estado: str) -> None:
+        """A regra do `_acompanhar_leitura`, pra quem nao e o player daqui.
+
+        Separada porque o celular tambem ouve: quando o audio esta la, a
+        posicao chega pelo `posicao_remota` e nao pelo `player.agora()` — e o
+        que conta como "lido" tem que ser a MESMA regra nos dois lugares.
+        """
         if estado not in ("tocando", "fim"):
             if estado != "pausado":
                 self._visto = None
             return
-        i, anterior = a.indice, self._visto
+        anterior = self._visto
         # `fim` so conta como CONTINUACAO de quem estava tocando. Sozinho ele e
         # so o player parado na ultima frase — e contar isso remarcava o livro
         # como lido a cada volta do vigia logo depois do "Recomecar do zero".
@@ -516,6 +545,194 @@ class Runtime:
                 total_capitulos=d["total_capitulos"],
                 ouvidas=d["ouvidas"],
             )
+
+    @property
+    def conexao(self) -> Any:
+        """O "Conectar celular". Criado na primeira consulta, nunca no import:
+        quem nao liga a opcao nao carrega nem o `cryptography`."""
+        with self._lock:
+            if self._conexao is None:
+                from aidiobook.conexao.servidor import Conexao
+
+                self._conexao = Conexao(self)
+            return self._conexao
+
+    # -- saida: PC ou celular (1.4.0) --------------------------------------- #
+    #
+    # "Ouvindo em <celular>" / "Ouvir aqui", como no Spotify. Quem NARRA e
+    # sempre este PC; o que muda e quem TOCA:
+    #
+    # - saida no PC: o player daqui toca, como sempre;
+    # - saida no celular: o player daqui fica parado, so marcando a posicao, e
+    #   o celular pede o audio frase a frase (`audio_remoto`). O pre-render
+    #   continua correndo na frente, guiado pela posicao que o celular informa.
+    #
+    # O celular puxa, em vez do PC empurrar, por dois motivos: ele toca com a
+    # tela bloqueada e com o Wi-Fi oscilando, e so ele sabe quanto ja tem
+    # guardado; e cada frase continua indo pro MESMO cache de audio, entao
+    # voltar a ouvir no PC nao narra nada de novo.
+    def saida(self) -> dict:
+        with self._lock:
+            disp = self._saida
+        if disp is None:
+            return {"id": "", "nome": "", "no_pc": True}
+        return {"id": disp.id, "nome": disp.nome, "no_pc": False}
+
+    def _publicar_saida(self) -> None:
+        self.bus.publicar("saida", **self.saida())
+
+    def ouve_neste(self, disp: Any) -> bool:
+        with self._lock:
+            return self._saida is not None and disp is not None and self._saida.id == disp.id
+
+    def ouvir_no_celular(self, disp: Any) -> dict:
+        """O celular pediu "Ouvir aqui". O PC para e passa a posicao pra ele."""
+        with self._lock:
+            player = self._player
+        if player is None:
+            return {"ok": False, "erro": "nenhum livro aberto no PC"}
+        a = player.agora()
+        tocava = a.estado.value in ("tocando", "carregando", "pulando")
+        ord_ = a.pos.sentence_ord
+        if self._saida is None:
+            self._salvar_progresso(player, forcar=True)
+            # `parar` solta a placa de som; `ir_para_ord` parado so move o
+            # cursor (licao 42) — o player vira um marcador de posicao.
+            player.parar()
+            player.ir_para_ord(ord_)
+        else:
+            ord_ = self._remoto_ord if self._remoto_ord is not None else ord_
+            tocava = self._remoto_estado == "tocando"
+        with self._lock:
+            self._saida = disp
+            self._remoto_ord = ord_
+            self._remoto_estado = "tocando" if tocava else "pausado"
+            self._remoto_em = time.monotonic()
+            self._visto = None
+        log.info("audio passou para o celular %s (frase %s)", disp.nome, ord_)
+        self._publicar_saida()
+        self._publicar_agora(forcar=True)
+        return {"ok": True, "ord": ord_, "tocando": tocava, "velocidade": player.velocidade}
+
+    def ouvir_aqui(self) -> dict:
+        """O "Ouvir aqui" do PC: o audio volta pra este PC, do ponto do celular."""
+        with self._lock:
+            player, disp = self._player, self._saida
+            self._saida = None
+            ord_, tocava = self._remoto_ord, self._remoto_estado == "tocando"
+            self._visto = None
+        if disp is None:
+            return {"ok": True}
+        log.info("audio voltou para o PC (frase %s)", ord_)
+        # Antes de tocar: o celular tem que parar de tocar ANTES de o PC
+        # comecar, senao os dois falam a mesma frase por um instante.
+        self._publicar_saida()
+        if player is not None and ord_ is not None:
+            player.ir_para_ord(ord_)
+            if tocava:
+                player.tocar(de_ord=ord_)
+        self._publicar_agora(forcar=True)
+        return {"ok": True}
+
+    def soltar_celular(self, id_: str) -> None:
+        """Celular removido/desligado com o audio nele: volta pro PC, PAUSADO.
+
+        Pausado de proposito: tocar sozinho no PC porque alguem desligou a
+        opcao seria o app falando alto numa sala de onde ele talvez tenha
+        saido com o fone.
+        """
+        with self._lock:
+            if self._saida is None or self._saida.id != id_:
+                return
+            self._saida = None
+            self._visto = None
+        self._publicar_saida()
+        self._publicar_agora(forcar=True)
+
+    def posicao_remota(self, disp: Any, ord_: int, tocando: bool) -> dict:
+        """O celular conta onde esta. Vale como se o player daqui tivesse tocado.
+
+        A posicao gravada, o "Continuar", o grifo do que foi ouvido e o
+        capitulo lido seguem a mesma regra do player do PC (`_contar_leitura`).
+        """
+        with self._lock:
+            player = self._player
+        if player is None or not self.ouve_neste(disp):
+            return {"ok": False, "erro": "o audio nao esta neste celular", "saida": self.saida()}
+        trilha = player.trilha
+        i = trilha.indice_mais_proximo(int(ord_))
+        agora = time.monotonic()
+        with self._lock:
+            if tocando and self._remoto_estado == "tocando":
+                # Teto por relato: um celular que sumiu 10 min e voltou nao
+                # pode somar 10 min de "ouvidos" que ninguem ouviu.
+                self._ouvidos_remotos += min(agora - self._remoto_em, 15.0)
+            self._remoto_em = agora
+            self._remoto_ord = trilha[i].ord
+            self._remoto_estado = "tocando" if tocando else "pausado"
+        player.ir_para_ord(trilha[i].ord)
+        self._contar_leitura(player, i, "tocando" if tocando else "pausado")
+        self._publicar_agora()
+        self._salvar_progresso(player)
+        return {"ok": True}
+
+    def trilha_resumo(self) -> dict:
+        """A ordem de leitura do livro aberto: `ord` e capitulo de cada frase.
+
+        E o que o celular precisa pra saber qual frase pedir depois desta, sem
+        uma ida e volta por frase. Dois vetores paralelos e nao uma lista de
+        objetos: um livro de 24 mil frases vira ~200 KB em vez de ~1 MB.
+        """
+        with self._lock:
+            player, bid = self._player, self._book_id
+        if player is None:
+            return {"livro_aberto": False}
+        trilha = player.trilha
+        return {
+            "livro_aberto": True,
+            "book_id": bid,
+            "ords": [e.ord for e in trilha],
+            "capitulos": [e.capitulo for e in trilha],
+            "sample_rate": player.sample_rate,
+            "velocidade": player.velocidade,
+        }
+
+    def audio_remoto(self, disp: Any, ord_: int) -> tuple[bytes, dict] | dict:
+        """O WAV de uma frase (com a pausa que vem depois dela), pro celular.
+
+        Bloqueia ate a frase existir: do cache e instantaneo, sintetizando leva
+        o tempo de uma frase. O celular pede algumas na frente justamente pra
+        que essa espera nunca seja ouvida.
+        """
+        import numpy as np
+
+        from aidiobook.tts.base import TTSIndisponivel, silencio
+
+        with self._lock:
+            player = self._player
+        if player is None or not self.ouve_neste(disp):
+            return {"ok": False, "erro": "o audio nao esta neste celular", "saida": self.saida()}
+        trilha = player.trilha
+        i = trilha.indice_de_ord(int(ord_))
+        if i is None:
+            return {"ok": False, "erro": "frase inexistente neste livro"}
+        etapa = trilha[i]
+        render = player.prerender
+        render.iniciar(i)
+        render.acompanhar(i)
+        try:
+            audio = render.obter(etapa, urgente=True)
+        except TTSIndisponivel as exc:
+            return self._falhar(f"o PC nao consegue narrar: {exc}")
+        if audio is None:
+            audio = np.zeros(0, dtype=np.float32)
+        audio = np.concatenate([audio, silencio(etapa.pausa_ms, player.sample_rate)])
+        proximo = trilha[i + 1].ord if i + 1 < len(trilha) else None
+        return _wav(audio, player.sample_rate), {
+            "ord": etapa.ord,
+            "capitulo": etapa.capitulo,
+            "proximo": proximo,
+        }
 
     def capitulos(self) -> dict:
         with self._lock:
@@ -1293,6 +1510,8 @@ class Runtime:
             return {"ok": False, "erro": "nenhum livro aberto"}
 
         try:
+            if self._saida is not None:
+                return self._despachar_remoto(player, verbo, msg)
             return self._despachar(player, verbo, msg)
         except Exception as exc:  # noqa: BLE001 - comando de UI nunca derruba o app
             log.exception("comando %r falhou", verbo)
@@ -1341,6 +1560,64 @@ class Runtime:
         self._publicar_agora(forcar=True)
         return {"ok": True}
 
+    # Verbos que so mudam o que o alto-falante faz: com o audio no celular, vao
+    # pra ele como estao.
+    _VERBOS_DE_TOQUE = frozenset({"tocar", "pausar", "retomar", "alternar", "parar"})
+
+    def _despachar_remoto(self, player: Any, verbo: str, msg: dict) -> dict:
+        """Um comando (do PC ou do proprio celular) com o audio no celular.
+
+        Quem toca e o celular, entao o comando vira um evento `controle` pra
+        ele. Os saltos sao resolvidos AQUI, contra a trilha, e chegam la como
+        `ir_para` com o `ord` pronto: e a mesma regra de "frase anterior" e
+        "capitulo anterior" do player do PC, sem uma segunda copia no celular.
+
+        Velocidade e diferente: quem narra e o PC, entao ela muda o player
+        daqui (o cache e chaveado por ela) e o celular so joga fora o que ja
+        tinha guardado na velocidade velha.
+        """
+        with self._lock:
+            disp = self._saida
+            atual = self._remoto_ord
+        trilha = player.trilha
+        i = trilha.indice_mais_proximo(atual) if atual is not None else 0
+        alvo: int | None = None
+        if verbo in self._VERBOS_DE_TOQUE:
+            self.bus.publicar("controle", para=disp.id, verbo=verbo)
+            return {"ok": True, "no_celular": True}
+        if verbo == "proxima_frase":
+            alvo = i + 1
+        elif verbo == "frase_anterior":
+            alvo = i - 1
+        elif verbo == "proximo_capitulo":
+            alvo = trilha.capitulo_seguinte(i)
+        elif verbo == "capitulo_anterior":
+            alvo = trilha.capitulo_anterior(i)
+        elif verbo == "pular":
+            alvo = i + int(msg.get("n", 0))
+        elif verbo == "ir_para":
+            alvo = trilha.indice_mais_proximo(int(msg.get("ord", 0)))
+        elif verbo in ("velocidade", "acelerar"):
+            if verbo == "velocidade":
+                valor = player.mudar_velocidade(float(msg.get("valor", 1.0)))
+            else:
+                valor = player.acelerar(int(msg.get("passos", 1)))
+            self.bus.publicar("controle", para=disp.id, verbo="velocidade", valor=valor)
+            self._publicar_agora(forcar=True)
+            return {"ok": True, "velocidade": valor}
+        else:
+            return {"ok": False, "erro": f"comando desconhecido: {verbo!r}"}
+        if alvo is None:
+            return {"ok": True}
+        ord_ = trilha[max(0, min(alvo, len(trilha) - 1))].ord
+        with self._lock:
+            self._remoto_ord = ord_
+            self._visto = None  # salto nao e leitura
+        player.ir_para_ord(ord_)
+        self.bus.publicar("controle", para=disp.id, verbo="ir_para", ord=ord_)
+        self._publicar_agora(forcar=True)
+        return {"ok": True, "ord": ord_}
+
     # -- retrato ------------------------------------------------------------ #
     def status(self) -> dict:
         """O que uma conexao nova recebe antes do primeiro evento."""
@@ -1354,9 +1631,24 @@ class Runtime:
             "acessibilidade": self.cfg.app.acessibilidade.model_dump(),
         }
         if player is not None:
-            base["agora"] = _agora_dict(player.agora())
+            base["agora"] = self._agora(player)
             base.update(self.capitulos())
+        base["saida"] = self.saida()
         return base
+
+    def _agora(self, player: Any) -> dict:
+        """O `agora` do player, com o estado do CELULAR quando o audio esta la.
+
+        Com a saida no celular o player daqui esta parado de proposito, e
+        mostrar "fim" na barra do PC seria mentir sobre o que ele esta ouvindo.
+        """
+        d = _agora_dict(player.agora())
+        with self._lock:
+            disp, estado = self._saida, self._remoto_estado
+        if disp is not None:
+            d["estado"] = estado
+        d["saida"] = self.saida()
+        return d
 
     def medidor(self) -> dict:
         """CPU/RAM **do proprio processo** — a restricao no. 2 virando numero.
@@ -1440,7 +1732,10 @@ class Runtime:
                 continue
             try:
                 self._publicar_agora()
-                self._acompanhar_leitura(player)
+                # Com o audio no celular o player daqui esta parado; quem conta
+                # a leitura e o `posicao_remota`, com o que o celular tocou.
+                if self._saida is None:
+                    self._acompanhar_leitura(player)
                 self._salvar_progresso(player)
                 self._publicar_medidor()
             except Exception:  # noqa: BLE001 - o vigia nunca morre calado
@@ -1451,10 +1746,10 @@ class Runtime:
             player = self._player
         if player is None:
             return
-        d = _agora_dict(player.agora())
+        d = self._agora(player)
         # So o que muda vira evento. Sem isto seriam 4 mensagens por segundo por
         # conexao durante 10 h de livro, quase todas identicas.
-        interessa = (d["ord"], d["estado"], d["velocidade"])
+        interessa = (d["ord"], d["estado"], d["velocidade"], d["saida"]["id"])
         anterior = self._ultimo_agora.get("_chave")
         if not forcar and anterior == interessa:
             return
@@ -1481,7 +1776,7 @@ class Runtime:
         if not self._book_id:
             return
         a = player.agora()
-        ouvido = max(0.0, a.segundos_ouvidos - self._ouvido_inicial)
+        ouvido = max(0.0, a.segundos_ouvidos - self._ouvido_inicial) + self._ouvidos_remotos
         # So grava quem ouviu ou mudou de lugar — ver "Abrir RETOMA" no topo.
         # Sem isto, abrir um livro so pra olhar regravava a posicao, e abrir um
         # livro nunca lido o punha no "Continuar" da Biblioteca.
@@ -1522,6 +1817,19 @@ class Runtime:
         return {"ok": False, "erro": msg}
 
 
+def _rotulo_da_raiz(raiz: Path, i: int) -> str:
+    """Nome curto da raiz, nunca o caminho: esta lista vai pro celular.
+
+    Raiz que e um compartilhamento de rede inteiro tem `.name` vazio, e
+    `str(raiz)` levaria o nome do servidor pela rede (auditoria de
+    2026-12-05). Fica o nome do compartilhamento (`Livros`) ou a letra (`D:`).
+    """
+    if raiz.name:
+        return raiz.name
+    ultimo = raiz.drive.replace("/", "\\").rstrip("\\").rsplit("\\", 1)[-1]
+    return ultimo or f"Pasta {i + 1}"
+
+
 def pasta_na_biblioteca(caminho: Path, raizes: list[Path]) -> list[str]:
     """As pastas do livro a partir da raiz da biblioteca: `["Classicos"]`.
 
@@ -1535,13 +1843,13 @@ def pasta_na_biblioteca(caminho: Path, raizes: list[Path]) -> list[str]:
     proprio arquivo.
     """
     pai = caminho.parent
-    for raiz in raizes:
+    for i, raiz in enumerate(raizes):
         try:
             partes = list(pai.relative_to(raiz).parts)
         except ValueError:
             continue
         if len(raizes) > 1:
-            partes.insert(0, raiz.name or str(raiz))
+            partes.insert(0, _rotulo_da_raiz(raiz, i))
         return partes
     return [pai.name] if pai.name else []
 
@@ -1594,6 +1902,26 @@ def _e_arquivo(caminho: Path) -> bool:
     except OSError as exc:
         log.warning("nao consegui checar %s: %s", caminho, exc)
         return False
+
+
+def _wav(audio: Any, sample_rate: int) -> bytes:
+    """float32 mono -> WAV PCM 16 bits, em memoria. Formato que todo player toca.
+
+    16 bits e nao float: metade do tamanho na rede, e o ouvido nao distingue
+    — o cache em disco ja guarda int16 pelo mesmo motivo.
+    """
+    import io
+    import wave
+
+    from aidiobook.tts.base import para_int16
+
+    buf = io.BytesIO()
+    with wave.open(buf, "wb") as w:
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(int(sample_rate))
+        w.writeframes(para_int16(audio).tobytes())
+    return buf.getvalue()
 
 
 def _agora_dict(a: Any) -> dict:

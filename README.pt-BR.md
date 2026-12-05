@@ -26,6 +26,12 @@ voz vão dentro do instalador.
   renderiza 3D e edita vídeo.
 - **Export pra MP3** dos capítulos prontos, e uma fila pra "deixar o livro
   inteiro pronto".
+- **Conectar celular** (desligado por padrão; por enquanto só o lado do PC — o
+  app do celular ainda está em desenvolvimento): pareia um celular da mesma
+  rede de casa por QR code e, dali, navega a biblioteca, controla o player ou
+  leva o áudio pro celular ("Ouvindo em…" / "Ouvir aqui"). Só rede local, TLS
+  com o certificado do PC pinado no QR, e o celular só enxerga o catálogo —
+  nunca pastas nem ajustes.
 - Interface acessível: navegação por teclado, anúncios pra leitor de tela,
   tamanho de fonte ajustável e alto contraste.
 
@@ -43,7 +49,7 @@ O instalador **não é assinado**, então o SmartScreen do Windows vai avisar.
 Cada release traz o SHA-256 do instalador; dá pra conferir o download com:
 
 ```powershell
-Get-FileHash ".\A.Idio.Book.Setup.1.3.0.exe"
+Get-FileHash ".\A.Idio.Book.Setup.1.4.0.exe"
 ```
 
 Requisitos: Windows 10/11 64 bits (testado no Windows 11), uns 700 MB de disco

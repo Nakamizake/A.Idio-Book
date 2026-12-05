@@ -244,6 +244,16 @@ def dir_config_usuario() -> Path:
     return _sub("config")
 
 
+def dir_conexao() -> Path:
+    """Certificado do PC e celulares pareados ("Conectar celular", 1.4.0).
+
+    A chave privada mora aqui. Nao e descartavel por um motivo pratico: apagar
+    troca a impressao digital do PC, e todo celular pareado passa a recusar a
+    conexao (de proposito — e o que o pino do certificado existe pra fazer).
+    """
+    return _sub("conexao")
+
+
 def dir_modulos() -> Path:
     """Modulos opcionais instalados a parte — hoje so `ocr/` (M8).
 

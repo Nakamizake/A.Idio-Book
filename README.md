@@ -26,6 +26,12 @@ inside the installer.
   that pauses itself when the machine is busy — made for a PC that also renders
   3D and edits video.
 - **MP3 export** of finished chapters, and a "prepare the whole book" queue.
+- **Phone connection** (off by default, desktop side only for now — the
+  phone app is still in development): pair a phone on the same home network
+  by QR code, then browse the library, control playback, or move the audio to
+  the phone ("Listening on…" / "Listen here"). LAN only, TLS with the PC's
+  certificate pinned in the QR, and the phone only ever sees the catalog —
+  never folders or settings.
 - Accessible UI: keyboard navigation, screen-reader announcements, adjustable
   font size and high contrast.
 
@@ -43,7 +49,7 @@ The installer is **not code-signed**, so Windows SmartScreen will warn about it.
 Each release lists the installer's SHA-256; you can check your download with:
 
 ```powershell
-Get-FileHash ".\A.Idio.Book.Setup.1.3.0.exe"
+Get-FileHash ".\A.Idio.Book.Setup.1.4.0.exe"
 ```
 
 Requirements: Windows 10/11 64-bit (tested on Windows 11), about 700 MB of disk for the program plus

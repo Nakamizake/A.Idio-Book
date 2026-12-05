@@ -34,6 +34,9 @@ App.tela({
 
   montar(el) {
     let dados = null;
+    // O relogio do QR ("vale por mais 2:31"). Mora aqui pra que sair da tela
+    // o pare — orfao, ele contaria pra sempre (licao 30).
+    let relogio = null;
 
     el.append(criarTexto("h1", "Ajustes"));
     const corpo = criar("div");
@@ -47,6 +50,7 @@ App.tela({
         secaoVoz(),
         secaoLeitura(),
         secaoRetomada(),
+        secaoCelular(),
         secaoPastas(),
         secaoPronuncias()
       );
@@ -271,6 +275,162 @@ App.tela({
           })
         )
       );
+      return s;
+    }
+
+    // -- conectar celular (1.4.0) ------------------------------------------
+    //
+    // Desligado por padrao, e o interruptor age NA HORA (sem "Salvar"): ligar
+    // e desligar uma porta de rede e acao, nao preferencia meio-digitada. A
+    // tela diz o que ligar significa antes de ele ligar, porque e a unica
+    // opcao do app que mexe com algo fora deste PC.
+    function secaoCelular() {
+      const s = secao("Celular", null);
+      const corpoCel = criar("div");
+      s.append(corpoCel);
+      let st = null;
+
+      async function recarregar() {
+        st = await App.api("/api/celular");
+        pintar();
+      }
+
+      function pintar() {
+        corpoCel.replaceChildren();
+        if (!st) return;
+
+        const liga = criar("input");
+        liga.type = "checkbox";
+        liga.id = "aj-celular";
+        liga.checked = !!st.permitido;
+        liga.addEventListener("change", async () => {
+          liga.disabled = true;
+          const r = await App.api("/api/celular/permitir", { permitir: liga.checked });
+          if (r.ok === false) App.avisar(r.erro || "Não deu pra ligar.", true);
+          st = r.permitido === undefined ? st : r;
+          pintar();
+        });
+        corpoCel.append(
+          linha("Permitir conectar o celular", liga),
+          criarTexto(
+            "p",
+            "Deixa o app do celular, na mesma rede Wi-Fi da casa, ver a sua " +
+              "biblioteca, controlar a leitura e ouvir o livro narrado por este PC. " +
+              "Só celulares que você conectar aqui entram, e nenhuma pasta do " +
+              "computador fica visível — só os livros da Biblioteca.",
+            "fraco"
+          )
+        );
+        if (st.permitido && !st.ligado && st.erro) {
+          corpoCel.append(criarTexto("p", `Não consegui ligar: ${st.erro}`));
+        }
+        if (!st.ligado) return;
+
+        corpoCel.append(
+          criarTexto(
+            "p",
+            "Se o Windows perguntar sobre o firewall, permita só em “Redes privadas”.",
+            "fraco"
+          )
+        );
+
+        const conectar = criar("button", "primario");
+        conectar.type = "button";
+        conectar.textContent = "Conectar um celular";
+        const area = criar("div", "qr");
+        area.setAttribute("aria-live", "polite");
+        conectar.addEventListener("click", async () => {
+          const r = await App.api("/api/celular/parear", {});
+          if (r.ok === false) {
+            App.avisar(r.erro, true);
+            return;
+          }
+          mostrarQr(area, r);
+        });
+        corpoCel.append(conectar, area);
+
+        const lista = criar("ul", "lista-pastas");
+        if (!st.dispositivos.length) {
+          lista.append(criarTexto("li", "Nenhum celular conectado ainda.", "fraco"));
+        }
+        for (const d of st.dispositivos) {
+          const li = criar("li");
+          const quando = new Date(d.visto_em * 1000).toLocaleString("pt-BR");
+          li.append(
+            criarTexto(
+              "span",
+              `${d.nome} — ${d.lembrar ? "lembrado" : "só até fechar o app"} — visto em ${quando}`
+            )
+          );
+          const x = criar("button");
+          x.type = "button";
+          x.textContent = "Remover";
+          x.setAttribute("aria-label", `Remover o celular ${d.nome}`);
+          // Grava na hora, como o "Remover" das pronuncias (licao 77).
+          x.addEventListener("click", async () => {
+            x.disabled = true;
+            const r = await App.api("/api/celular/revogar", { id: d.id });
+            if (r.ok === false) App.avisar(r.erro, true);
+            else App.avisar(`${d.nome} removido. Ele vai precisar conectar de novo.`);
+            await recarregar();
+          });
+          li.append(x);
+          lista.append(li);
+        }
+        corpoCel.append(
+          criarTexto("h3", "Celulares conectados"),
+          lista,
+          criarTexto("p", `Código deste PC: ${st.impressao}`, "fraco")
+        );
+      }
+
+      function mostrarQr(area, r) {
+        area.replaceChildren();
+        const img = criar("img");
+        // PNG em data URI: imagem pronta, sem innerHTML e sem nada de fora.
+        img.src = r.qr;
+        img.alt = "Código QR para conectar o celular";
+        img.width = 240;
+        img.className = "qr-img";
+        const prazo = criarTexto("p", "", "fraco");
+        const cancelar = criar("button");
+        cancelar.type = "button";
+        cancelar.textContent = "Cancelar";
+        cancelar.addEventListener("click", async () => {
+          await App.api("/api/celular/parear/cancelar", {});
+          fecharQr(area);
+        });
+        area.append(
+          criarTexto("p", "No celular, abra o A.Idio Book e toque em “Conectar ao PC”. Aponte a câmera para o código:"),
+          img,
+          prazo,
+          cancelar
+        );
+        clearInterval(relogio);
+        const atualizar = () => {
+          const falta = Math.round(r.expira_em - Date.now() / 1000);
+          if (falta <= 0) {
+            fecharQr(area);
+            area.append(criarTexto("p", "O código venceu. Clique em “Conectar um celular” de novo.", "fraco"));
+            return;
+          }
+          prazo.textContent = `Vale por mais ${Math.floor(falta / 60)}:${String(falta % 60).padStart(2, "0")}.`;
+        };
+        atualizar();
+        relogio = setInterval(atualizar, 1000);
+      }
+
+      function fecharQr(area) {
+        clearInterval(relogio);
+        relogio = null;
+        area.replaceChildren();
+      }
+
+      App.ao("celular", (ev) => {
+        if (ev.evento === "pareado") App.avisar(`${ev.nome} conectado.`);
+        recarregar();
+      });
+      recarregar();
       return s;
     }
 
@@ -510,5 +670,7 @@ App.tela({
       });
       return b;
     }
+
+    return () => clearInterval(relogio);
   },
 });

@@ -1016,6 +1016,10 @@ def _cmd_ui(args: argparse.Namespace) -> int:
         console.print(f"[red]nao consegui abrir a porta local:[/red] {erro}")
         runtime.fechar()
         return 1
+    # Desligado por padrao: so sobe se ele ligou "Permitir conectar o celular".
+    # Falhar aqui (porta ocupada) nunca impede o app de abrir — o motivo vai
+    # pra tela de Ajustes, que e onde ele liga e desliga isto.
+    runtime.conexao.iniciar_se_permitido()
 
     # Sem o token nesta linha: no caminho normal (janela) ele nao precisa
     # aparecer em lugar nenhum. O fallback de navegador IMPRIME a URL inteira,

@@ -49,6 +49,14 @@
         <div class="titulo-agora" id="titulo-agora"></div>
         <div class="frase-agora" id="frase-agora"></div>
         <div class="progresso"><i id="preencher" style="width: 0%"></i></div>
+        <!--
+          "Ouvindo em <celular>" (1.4.0). `role="status"`: trocar de aparelho
+          e raro e importa — ao contrario da frase, isto o leitor de tela anuncia.
+        -->
+        <div class="saida" id="saida" role="status" hidden>
+          <span id="saida-texto"></span>
+          <button id="b-ouvir-aqui" type="button">Ouvir aqui</button>
+        </div>
       </div>
 
       <button id="b-anterior" title="Frase anterior (seta esquerda)">
