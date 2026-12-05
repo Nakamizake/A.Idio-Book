@@ -148,6 +148,18 @@ def test_o_instalador_NAO_propoe_program_files():
     assert "{pf}" not in texto and "{commonpf" not in texto
 
 
+def test_o_instalador_AVISA_pasta_fora_do_perfil():
+    """Auditoria de 2026-12-05: fora do perfil, outra conta do Windows pode
+    mexer em `{app}\\dados` (incluindo a lista de celulares). Aviso na pagina
+    de pasta, que pergunta e deixa seguir — nao bloqueio."""
+    texto = ISS.read_text(encoding="utf-8")
+    assert "function NextButtonClick" in texto
+    assert "CurPageID = wpSelectDir" in texto and "DentroDoPerfil(WizardDirValue())" in texto
+    assert "GetEnv('USERPROFILE')" in texto
+    # Silencioso (/SILENT) responde "sim": atualizacao automatica nao trava.
+    assert "MB_YESNO, IDYES) = IDYES" in texto
+
+
 def test_nem_o_instalador_nem_o_desinstalador_apagam_a_pasta_do_app():
     """A regra que protege o que nao volta.
 
@@ -561,11 +573,18 @@ def test_o_spec_exclui_o_subarvore_do_httpx_e_LIGA_a_trava():
     )
 
 
+# O UNICO arquivo do app que pode falar com a internet (1.5.0, decisao dele):
+# a verificacao de atualizacoes, opt-in e desligada por padrao.
+SAIDA_PERMITIDA = "atualizacao.py"
+
+
 def test_o_app_nao_tem_codigo_de_rede_de_saida():
     """A restricao nº 1 lida no FONTE, nao no pacote.
 
-    O pacote e verificado no build; isto verifica o que escrevemos. O unico
-    `socket` permitido e o ouvinte de loopback do servidor da UI.
+    O pacote e verificado no build; isto verifica o que escrevemos. Desde a
+    1.5.0 ha UMA excecao, nomeada: `aidiobook/atualizacao.py`, e so com
+    `http.client` (biblioteca padrao). Qualquer outro arquivo, ou outro
+    cliente HTTP ali, reprova.
     """
     raiz = Path(__file__).resolve().parent.parent / "aidiobook"
     proibidos = ("import requests", "import httpx", "import aiohttp",
@@ -574,9 +593,25 @@ def test_o_app_nao_tem_codigo_de_rede_de_saida():
     for py in raiz.rglob("*.py"):
         texto = py.read_text(encoding="utf-8")
         for termo in proibidos:
+            if termo == "http.client" and py.relative_to(raiz).as_posix() == SAIDA_PERMITIDA:
+                continue
             if termo in texto:
                 achados.append(f"{py.relative_to(raiz)}: {termo}")
     assert not achados, "codigo de rede de saida no app offline: " + "; ".join(achados)
+
+
+def test_a_unica_saida_fala_so_com_o_github_e_so_quando_ligada():
+    """O que a excecao acima pode fazer, preso em teste: um host fixo, nenhum
+    host vindo de variavel, e a consulta recusada com a opcao desligada."""
+    from aidiobook import atualizacao
+
+    texto = (Path(__file__).resolve().parent.parent / "aidiobook" / SAIDA_PERMITIDA).read_text(
+        encoding="utf-8"
+    )
+    assert atualizacao.HOST == "api.github.com"
+    assert texto.count("HTTPSConnection(") == 1 and "HTTPSConnection(HOST," in texto
+    assert "HTTPConnection(" not in texto  # sem HTTP puro
+    assert "webbrowser.open(url)" in texto and "pagina_da_versao" in texto
 
 # --------------------------------------------------------------------------- #
 #  Versao unica, e atualizar e rodar o instalador por cima

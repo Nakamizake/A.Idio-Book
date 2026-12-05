@@ -11,8 +11,14 @@ Você aponta uma pasta de livros (PDF, EPUB ou TXT), ele mostra os que dá
 pra narrar, e ao apertar Tocar ele lê o livro em voz alta — acompanhando
 na tela a frase que está sendo falada.
 
-Funciona sem internet. Sempre. Nada é enviado para lugar nenhum, e não
-existe conta nem senha.
+Funciona sem internet. Nada é enviado para lugar nenhum, e não existe
+conta nem senha.
+
+A única exceção é opcional e vem desligada: em Ajustes > Atualizações,
+"Verificar se há versão nova". Ligada, o programa pergunta ao GitHub
+qual é a versão mais nova — só o número, nada seu vai junto — e avisa
+quando sair uma. Para atualizar, clique em "Baixar", baixe o instalador
+e rode-o: ele atualiza por cima e mantém sua biblioteca e seu progresso.
 
 
 PRIMEIRA VEZ

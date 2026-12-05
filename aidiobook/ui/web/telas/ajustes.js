@@ -51,6 +51,7 @@ App.tela({
         secaoLeitura(),
         secaoRetomada(),
         secaoCelular(),
+        secaoAtualizacoes(),
         secaoPastas(),
         secaoPronuncias()
       );
@@ -333,6 +334,11 @@ App.tela({
             "fraco"
           )
         );
+        // Rede Publica segundo o Windows: o servidor esta ligado, mas recusa
+        // tudo o que chega por ela. Dizer isso aqui, antes do QR.
+        if (st.aviso_rede) {
+          corpoCel.append(criarTexto("p", `Atenção: ${st.aviso_rede}.`));
+        }
 
         const conectar = criar("button", "primario");
         conectar.type = "button";
@@ -429,6 +435,86 @@ App.tela({
       App.ao("celular", (ev) => {
         if (ev.evento === "pareado") App.avisar(`${ev.nome} conectado.`);
         recarregar();
+      });
+      recarregar();
+      return s;
+    }
+
+    // -- atualizacoes (1.5.0) ----------------------------------------------
+    // A unica coisa do app que fala com a internet, e so se ele ligar. O texto
+    // diz exatamente o que sai e o que nao sai — a decisao e dele.
+    function secaoAtualizacoes() {
+      const s = secao("Atualizações", null);
+      const corpoAt = criar("div");
+      s.append(corpoAt);
+      let st = null;
+
+      async function recarregar() {
+        st = await App.api("/api/atualizacao");
+        pintar();
+      }
+
+      function pintar() {
+        corpoAt.replaceChildren();
+        if (!st) return;
+
+        const liga = criar("input");
+        liga.type = "checkbox";
+        liga.id = "aj-atualizacao";
+        liga.checked = !!st.permitido;
+        liga.addEventListener("change", async () => {
+          liga.disabled = true;
+          const r = await App.api("/api/atualizacao/permitir", { permitir: liga.checked });
+          if (r.ok === false) App.avisar(r.erro || "Não deu pra salvar.", true);
+          st = r.permitido === undefined ? st : r;
+          pintar();
+        });
+        corpoAt.append(
+          linha("Verificar se há versão nova", liga),
+          criarTexto(
+            "p",
+            "Ligado, o app pergunta ao GitHub, ao abrir, qual é o número da " +
+              "versão mais nova. Só isso: nada seu é enviado e nada é baixado " +
+              "sozinho. Desligado, o app não usa a internet para nada.",
+            "fraco"
+          ),
+          criarTexto("p", `Versão instalada: ${st.atual}`)
+        );
+        if (!st.permitido) return;
+
+        if (st.verificando) {
+          corpoAt.append(criarTexto("p", "Verificando…", "fraco"));
+        } else if (st.nova) {
+          const baixar = criar("button", "primario");
+          baixar.type = "button";
+          baixar.textContent = `Baixar a versão ${st.nova}`;
+          baixar.addEventListener("click", async () => {
+            const r = await App.api("/api/atualizacao/abrir", {});
+            if (r.ok === false) App.avisar(r.erro, true);
+            else App.avisar("Abri a página no navegador. Baixe o instalador e rode-o: ele atualiza por cima e mantém seus dados.");
+          });
+          corpoAt.append(criarTexto("p", `A versão ${st.nova} está disponível.`), baixar);
+        } else if (st.erro) {
+          corpoAt.append(criarTexto("p", `Não consegui verificar: ${st.erro}.`, "fraco"));
+        } else if (st.quando) {
+          corpoAt.append(criarTexto("p", "Você está com a versão mais nova.", "fraco"));
+        }
+
+        const agora = criar("button");
+        agora.type = "button";
+        agora.textContent = "Verificar agora";
+        agora.disabled = !!st.verificando;
+        agora.addEventListener("click", async () => {
+          agora.disabled = true;
+          const r = await App.api("/api/atualizacao/verificar", {});
+          if (r.ok === false) App.avisar(r.erro, true);
+        });
+        corpoAt.append(agora);
+      }
+
+      App.ao("atualizacao", (ev) => {
+        st = ev;
+        pintar();
       });
       recarregar();
       return s;

@@ -1020,6 +1020,8 @@ def _cmd_ui(args: argparse.Namespace) -> int:
     # Falhar aqui (porta ocupada) nunca impede o app de abrir — o motivo vai
     # pra tela de Ajustes, que e onde ele liga e desliga isto.
     runtime.conexao.iniciar_se_permitido()
+    # Idem: desligado por padrao, e quando ligado consulta em segundo plano.
+    runtime.atualizacao.iniciar_se_permitido()
 
     # Sem o token nesta linha: no caminho normal (janela) ele nao precisa
     # aparecer em lugar nenhum. O fallback de navegador IMPRIME a URL inteira,

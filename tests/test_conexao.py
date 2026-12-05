@@ -218,8 +218,16 @@ def pareamento(tmp_path):
     return Pareamento(tmp_path / "conexao")
 
 
-def _cliente(runtime, pareamento, client=CASA):
-    return TestClient(criar_app(runtime, pareamento, nome_pc="PC"), client=client)
+def _redes(*ips):
+    """Redes Privadas de mentira. O `TestClient` diz que o PC e `testserver`."""
+    r = rede.RedesDaCasa(consulta=lambda: set(ips))
+    r.atualizar()
+    return r
+
+
+def _cliente(runtime, pareamento, client=CASA, redes=None):
+    app = criar_app(runtime, pareamento, nome_pc="PC", redes=redes or _redes("testserver"))
+    return TestClient(app, client=client)
 
 
 def _parear(pareamento, nome="Poco"):
@@ -271,7 +279,11 @@ def test_bloqueio_por_chute_vale_pela_rede_com_o_ip_do_socket(runtime, pareament
 def test_corpo_grande_e_recusado_antes_de_ser_lido(runtime, pareamento):
     """Auditoria de 2026-12-05: `/v1/parear` le corpo antes do token."""
     with _cliente(runtime, pareamento) as c:
-        r = c.post("/v1/parear", content=b"x" * (MAX_CORPO + 1), headers={"Content-Type": "application/json"})
+        r = c.post(
+            "/v1/parear",
+            content=b"x" * (MAX_CORPO + 1),
+            headers={"Content-Type": "application/json"},
+        )
         assert r.status_code == 413
         # Em pedacos, sem Content-Length: o teto vale do mesmo jeito.
         pedacos = (b"x" * 1024 for _ in range(MAX_CORPO // 1024 + 2))
@@ -288,7 +300,10 @@ def test_celular_so_manda_os_verbos_de_tocar_e_navegar(runtime, pareamento, monk
     monkeypatch.setattr(runtime, "comando", lambda msg: chamados.append(msg) or {"ok": True})
     cab = {"Authorization": f"Bearer {token}"}
     with _cliente(runtime, pareamento) as c:
-        assert c.post("/v1/comando", json={"verbo": "marcar", "nota": "x"}, headers=cab).status_code == 422
+        assert (
+            c.post("/v1/comando", json={"verbo": "marcar", "nota": "x"}, headers=cab).status_code
+            == 422
+        )
         assert c.post("/v1/comando", json={"verbo": "inventado"}, headers=cab).status_code == 422
         longo = {"verbo": "tocar", "lixo": "x" * 1000}  # cabe no corpo, nao no texto
         assert c.post("/v1/comando", json=longo, headers=cab).status_code == 422
@@ -304,19 +319,73 @@ def test_raiz_da_biblioteca_vai_pelo_nome_nunca_pelo_caminho():
     from aidiobook.ui.runtime import pasta_na_biblioteca
 
     raizes = [Path(r"\\SERVIDOR\Livros"), Path("D:\\"), Path(r"E:\Outros")]
-    assert pasta_na_biblioteca(Path(r"\\SERVIDOR\Livros\Ficcao\a.pdf"), raizes) == ["Livros", "Ficcao"]
+    assert pasta_na_biblioteca(Path(r"\\SERVIDOR\Livros\Ficcao\a.pdf"), raizes) == [
+        "Livros",
+        "Ficcao",
+    ]
     assert pasta_na_biblioteca(Path(r"D:\Contos\b.pdf"), raizes) == ["D:", "Contos"]
     for partes in (pasta_na_biblioteca(Path(r"\\SERVIDOR\Livros\c.pdf"), raizes),):
         assert not any("\\" in x or "/" in x or "SERVIDOR" in x for x in partes)
 
 
+def test_pedido_que_chega_por_rede_publica_e_recusado_mesmo_com_token(runtime, pareamento):
+    """Wi-Fi do cafe tambem da 192.168.x.x. Celular de IP privado, token
+    valido, mas a placa do PC por onde chegou o Windows marca Publica: nao."""
+    _, token = _parear(pareamento)
+    cab = {"Authorization": f"Bearer {token}"}
+    with _cliente(runtime, pareamento, redes=_redes("192.168.0.226")) as c:
+        assert c.get("/v1/biblioteca", headers=cab).status_code == 403
+        assert c.post("/v1/parear", json={"codigo": "x"}).status_code == 403
+    with _cliente(runtime, pareamento) as c:
+        assert c.get("/v1/biblioteca", headers=cab).status_code == 200  # o controle
+
+
+def test_websocket_pela_rede_publica_e_recusado(runtime, pareamento):
+    from starlette.websockets import WebSocketDisconnect
+
+    _, token = _parear(pareamento)
+    with (
+        _cliente(runtime, pareamento, redes=_redes()) as c,
+        pytest.raises(WebSocketDisconnect),
+        c.websocket_connect("/v1/eventos", headers={"Authorization": f"Bearer {token}"}) as ws,
+    ):
+        ws.receive_json()
+
+
+def test_sem_resposta_do_windows_nada_e_confiavel():
+    redes = rede.RedesDaCasa(consulta=lambda: None)
+    assert redes.respondeu is None and not redes.confia("192.168.0.226")  # antes de perguntar
+    redes.atualizar()
+    assert redes.respondeu is False and not redes.confia("192.168.0.226")
+
+
+def test_rede_que_vira_publica_deixa_de_ser_confiavel():
+    """O notebook saiu de casa com o app aberto: a proxima consulta tira a placa."""
+    respostas = iter([{"192.168.0.226"}, set()])
+    redes = rede.RedesDaCasa(consulta=lambda: next(respostas))
+    redes.atualizar()
+    assert redes.confia("192.168.0.226") and redes.confia("::ffff:192.168.0.226")
+    redes.atualizar()
+    assert not redes.confia("192.168.0.226")
+
+
 def test_nenhuma_rota_da_rede_mexe_em_pasta_ajuste_ou_disco(runtime, pareamento):
     """O celular so ve catalogo. Se alguem acrescentar uma rota dessas aqui um
     dia, este teste e o que obriga a pensar duas vezes."""
-    app = criar_app(runtime, pareamento, nome_pc="PC")
+    app = criar_app(runtime, pareamento, nome_pc="PC", redes=_redes("testserver"))
     caminhos = [getattr(r, "path", "") for r in app.routes]
     assert "/v1/biblioteca" in caminhos  # o regex abaixo casou com algo real
-    proibidos = ("ajuste", "disco", "pasta", "varrer", "mp3", "guard", "limpar", "pronuncia", "celular")
+    proibidos = (
+        "ajuste",
+        "disco",
+        "pasta",
+        "varrer",
+        "mp3",
+        "guard",
+        "limpar",
+        "pronuncia",
+        "celular",
+    )
     for c in caminhos:
         assert not any(p in c for p in proibidos), c
 
@@ -335,11 +404,15 @@ def test_biblioteca_pela_rede_nao_leva_caminho(runtime, pareamento, catalogo, li
 
 def test_erro_com_caminho_nao_sai_pela_rede(runtime, pareamento, monkeypatch):
     monkeypatch.setattr(
-        runtime, "abrir", lambda *_a, **_k: {"ok": False, "erro": r"nao consegui acessar D:\Livros\x.pdf"}
+        runtime,
+        "abrir",
+        lambda *_a, **_k: {"ok": False, "erro": r"nao consegui acessar D:\Livros\x.pdf"},
     )
     _, token = _parear(pareamento)
     with _cliente(runtime, pareamento) as c:
-        r = c.post("/v1/abrir", json={"book_id": BOOK}, headers={"Authorization": f"Bearer {token}"})
+        r = c.post(
+            "/v1/abrir", json={"book_id": BOOK}, headers={"Authorization": f"Bearer {token}"}
+        )
     assert r.json()["erro"] == ERRO_GENERICO
 
 
@@ -514,7 +587,9 @@ def test_servidor_real_fala_tls_com_o_certificado_pinado_e_recusa_loopback(runti
     from aidiobook.conexao.servidor import ServidorDaRede
 
     cert = certificado.garantir(tmp_path)
-    srv = ServidorDaRede(criar_app(runtime, Pareamento(), nome_pc="PC"), porta=0, cert=cert)
+    # A placa (loopback) e "Privada" aqui: o 403 tem que vir do filtro do CLIENTE.
+    app = criar_app(runtime, Pareamento(), nome_pc="PC", redes=_redes("127.0.0.1"))
+    srv = ServidorDaRede(app, porta=0, cert=cert)
     srv.iniciar()
     try:
         ctx = ssl.create_default_context()
@@ -537,6 +612,41 @@ def test_servidor_real_fala_tls_com_o_certificado_pinado_e_recusa_loopback(runti
         assert json.loads(resposta.split(b"\r\n\r\n", 1)[1]) == {"erro": "so a rede local"}
     finally:
         srv.parar()
+
+
+def test_servidor_real_confere_a_placa_por_onde_o_pedido_chegou(runtime, tmp_path, monkeypatch):
+    """O socket escuta em 0.0.0.0, mas cada conexao tem o IP concreto da placa
+    em `scope["server"]` — e e ele que a trava da rede Privada confere. So um
+    socket real prova isso. O filtro do cliente e afrouxado pra aceitar
+    loopback, pra que o 403/401 dependa SO da placa."""
+    from aidiobook.conexao.servidor import ServidorDaRede
+
+    monkeypatch.setattr(rede, "ip_local", lambda ip: ip == "127.0.0.1")
+    cert = certificado.garantir(tmp_path)
+
+    def status_por(redes):
+        srv = ServidorDaRede(
+            criar_app(runtime, Pareamento(), nome_pc="PC", redes=redes), porta=0, cert=cert
+        )
+        srv.iniciar()
+        try:
+            ctx = ssl.create_default_context()
+            ctx.check_hostname = False
+            ctx.verify_mode = ssl.CERT_NONE
+            with (
+                socket.create_connection(("127.0.0.1", srv.porta), timeout=5) as cru,
+                ctx.wrap_socket(cru) as s,
+            ):
+                s.sendall(b"GET /v1/eu HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n")
+                resposta = b""
+                while chunk := s.recv(4096):
+                    resposta += chunk
+            return int(resposta.split(b" ", 2)[1])
+        finally:
+            srv.parar()
+
+    assert status_por(_redes("127.0.0.1")) == 401  # passou da rede, parou no token
+    assert status_por(_redes("192.168.0.226")) == 403  # chegou por placa "Publica"
 
 
 def test_desligado_por_padrao_e_qr_so_com_ele_ligado(runtime):

@@ -160,12 +160,25 @@ def _token(cabecalhos: Any) -> str:
     return valor[len(prefixo) :].strip() if valor.lower().startswith(prefixo) else ""
 
 
-def criar_app(runtime: Runtime, pareamento: Pareamento, *, nome_pc: str) -> FastAPI:
+def _chegou_pela_casa(scope: Any, redes: rede.RedesDaCasa) -> bool:
+    """As duas perguntas do `rede`: celular de rede local, placa do PC Privada.
+
+    `scope["server"]` e o endereco do PC NESTA conexao (o socket escuta em
+    0.0.0.0, mas cada conexao aceita tem o IP concreto da placa por onde veio).
+    """
+    cliente = scope.get("client") or ("", 0)
+    servidor = scope.get("server") or ("", 0)
+    return rede.ip_local(cliente[0]) and redes.confia(servidor[0])
+
+
+def criar_app(
+    runtime: Runtime, pareamento: Pareamento, *, nome_pc: str, redes: rede.RedesDaCasa
+) -> FastAPI:
     app = FastAPI(title="A.Idio Book (rede)", docs_url=None, redoc_url=None, openapi_url=None)
 
     @app.middleware("http")
     async def guarda(request: Request, chamar: Any) -> Any:
-        if not rede.ip_local(request.client.host if request.client else ""):
+        if not _chegou_pela_casa(request.scope, redes):
             return JSONResponse({"erro": "so a rede local"}, status_code=403)
         if request.url.path != LIVRE:
             disp = pareamento.autenticar(_token(request.headers))
@@ -288,8 +301,7 @@ def criar_app(runtime: Runtime, pareamento: Pareamento, *, nome_pc: str) -> Fast
     async def eventos(websocket: WebSocket) -> None:
         # O middleware HTTP nao ve o handshake do WebSocket (licao 108): as
         # duas travas sao repetidas aqui, pela mesma funcao.
-        cliente = websocket.client.host if websocket.client else ""
-        if not rede.ip_local(cliente):
+        if not _chegou_pela_casa(websocket.scope, redes):
             await websocket.close(code=4403)
             return
         disp = pareamento.autenticar(_token(websocket.headers))
@@ -421,6 +433,7 @@ class Conexao:
         self._servidor: ServidorDaRede | None = None
         self._cert: certificado.Certificado | None = None
         self._pareamento: Pareamento | None = None
+        self._redes: rede.RedesDaCasa | None = None
         self._erro = ""
         self.nome_pc = socket.gethostname() or "PC"
 
@@ -452,14 +465,17 @@ class Conexao:
             porta = int(self._rt.cfg.app.celular.porta)
             try:
                 self._cert = certificado.garantir(paths.dir_conexao())
-                app = criar_app(self._rt, self.pareamento, nome_pc=self.nome_pc)
+                redes = rede.RedesDaCasa()
+                app = criar_app(self._rt, self.pareamento, nome_pc=self.nome_pc, redes=redes)
                 srv = ServidorDaRede(app, porta=porta, cert=self._cert)
                 srv.iniciar()
-            except OSError as exc:
+            except (OSError, OverflowError, ValueError) as exc:
+                # OverflowError: porta fora de 0..65535 num app.yaml editado a mao.
                 self._erro = f"nao consegui abrir a porta {porta} na rede ({exc})"
                 log.warning("conectar celular: %s", self._erro)
                 return
-            self._servidor = srv
+            redes.iniciar()
+            self._servidor, self._redes = srv, redes
             log.info(
                 "conectar celular: escutando na porta %d (%s)",
                 porta,
@@ -469,8 +485,11 @@ class Conexao:
     def _desligar(self) -> None:
         with self._lock:
             srv, self._servidor = self._servidor, None
+            redes, self._redes = self._redes, None
             if self._pareamento is not None:
                 self._pareamento.cancelar_codigo()
+        if redes is not None:
+            redes.parar()
         if srv is not None:
             srv.parar()
             log.info("conectar celular: desligado")
@@ -506,11 +525,16 @@ class Conexao:
         """
         import segno
 
-        if not self.ligado or self._cert is None:
+        redes = self._redes
+        if not self.ligado or self._cert is None or redes is None:
             return {"ok": False, "erro": "ligue 'Permitir conectar o celular' primeiro"}
-        enderecos = rede.enderecos_do_pc()
-        if not enderecos:
+        if not rede.enderecos_do_pc():
             return {"ok": False, "erro": "este PC nao parece estar numa rede local (Wi-Fi ou cabo)"}
+        # Na hora de parear, resposta fresca do Windows (nao a de ate 30 s atras).
+        privadas = redes.atualizar()
+        enderecos = [ip for ip in rede.enderecos_do_pc() if ip in privadas]
+        if not enderecos:
+            return {"ok": False, "erro": _aviso_de_rede(redes)}
         codigo, expira = self.pareamento.novo_codigo()
         consulta = urllib.parse.urlencode(
             {
@@ -541,12 +565,21 @@ class Conexao:
     def status(self) -> dict:
         with self._lock:
             ligado, erro, cert = self._servidor is not None, self._erro, self._cert
+            redes = self._redes
+        enderecos: list[str] = []
+        aviso = ""
+        if ligado and redes is not None:
+            enderecos = [ip for ip in rede.enderecos_do_pc() if ip in redes.ips]
+            # Ainda perguntando (`None`) nao e aviso: e o primeiro segundo do app.
+            if not enderecos and redes.respondeu is not None and rede.enderecos_do_pc():
+                aviso = _aviso_de_rede(redes)
         return {
             "permitido": bool(self._rt.cfg.app.celular.permitir),
             "ligado": ligado,
             "erro": erro,
+            "aviso_rede": aviso,
             "porta": int(self._rt.cfg.app.celular.porta),
-            "enderecos": rede.enderecos_do_pc() if ligado else [],
+            "enderecos": enderecos,
             # Mostrada na tela pra ele poder conferir com a do celular, se quiser.
             "impressao": _impressao_curta(cert.impressao) if cert else "",
             "pc": self.nome_pc,
@@ -562,6 +595,17 @@ class Conexao:
         self._desligar()
         if self._pareamento is not None:
             self._pareamento.fechar()
+
+
+def _aviso_de_rede(redes: rede.RedesDaCasa) -> str:
+    # Com acento: e a unica mensagem daqui que ensina ele a fazer algo no Windows.
+    if redes.respondeu is False:
+        return "não consegui confirmar com o Windows que esta é a rede da sua casa"
+    return (
+        "o Windows marca esta rede como Pública, então o celular não conecta por ela. "
+        "Se for a rede da sua casa, mude para Privada em Configurações > Rede e "
+        "Internet > (sua conexão) > Tipo de perfil de rede"
+    )
 
 
 def _impressao_curta(hexa: str) -> str:

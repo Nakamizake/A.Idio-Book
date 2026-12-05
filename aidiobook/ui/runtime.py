@@ -159,6 +159,7 @@ class Runtime:
         self._ouvidos_remotos = 0.0
         # "Conectar celular" (1.4.0). Nasce sob demanda, como o preparador.
         self._conexao: Any = None
+        self._atualizacao: Any = None
 
         self._parar = threading.Event()
         self._vigia: threading.Thread | None = None
@@ -556,6 +557,16 @@ class Runtime:
 
                 self._conexao = Conexao(self)
             return self._conexao
+
+    @property
+    def atualizacao(self) -> Any:
+        """O "Verificar atualizacoes" (1.5.0). Criado na primeira consulta."""
+        with self._lock:
+            if self._atualizacao is None:
+                from aidiobook.atualizacao import Atualizacao
+
+                self._atualizacao = Atualizacao(self)
+            return self._atualizacao
 
     # -- saida: PC ou celular (1.4.0) --------------------------------------- #
     #

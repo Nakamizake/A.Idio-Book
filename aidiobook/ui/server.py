@@ -377,6 +377,26 @@ def criar_app(runtime: Runtime, *, token: str = "", controle: Any = None) -> Fas
     def celular_revogar(payload: dict) -> dict:
         return runtime.conexao.revogar(str(payload.get("id", "")))
 
+    # -- verificar atualizacoes (1.5.0) ------------------------------------- #
+    # A URL que o "Baixar" abre e montada no servidor; a pagina nao manda URL.
+    @app.get("/api/atualizacao")
+    def atualizacao() -> dict:
+        return runtime.atualizacao.status()
+
+    @app.post("/api/atualizacao/permitir")
+    def atualizacao_permitir(payload: dict) -> dict:
+        return runtime.atualizacao.permitir(bool(payload.get("permitir")))
+
+    @app.post("/api/atualizacao/verificar")
+    def atualizacao_verificar() -> dict:
+        if not runtime.atualizacao.permitido:
+            return {"ok": False, "erro": "a verificacao de atualizacoes esta desligada"}
+        return runtime.atualizacao.verificar_em_fundo()
+
+    @app.post("/api/atualizacao/abrir")
+    def atualizacao_abrir() -> dict:
+        return runtime.atualizacao.abrir_pagina()
+
     @app.post("/api/ouvir_aqui")
     def ouvir_aqui() -> dict:
         """O "Ouvir aqui" da barra do PC: traz o audio do celular de volta."""

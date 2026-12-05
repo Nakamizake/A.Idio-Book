@@ -27,7 +27,7 @@
 ; a FONTE UNICA dela. O default abaixo e so pra quem compilar o .iss na mao;
 ; ha teste prendendo que ele concorda com o __version__.
 #ifndef Versao
-  #define Versao    "1.4.0"
+  #define Versao    "1.5.0"
 #endif
 #define Autor       "Projeto pessoal"
 #define ExeJanela   "A.Idio Book.exe"
@@ -118,6 +118,36 @@ begin
   Result :=
     RegQueryStringValue(HKLM, 'SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}', 'pv', Versao) or
     RegQueryStringValue(HKCU, 'SOFTWARE\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}', 'pv', Versao);
+end;
+
+{ Pasta fora do perfil do usuario (ex.: D:\A.Idio Book) costuma herdar do
+  disco a permissao "Usuarios autenticados: modificar". Os dados moram na
+  pasta dados do programa, e ai OUTRA conta do Windows deste PC poderia ler ou mexer no
+  progresso, nos MP3 e na lista de celulares conectados — e se cadastrar como
+  um celular (auditoria de 2026-12-05). Dentro do perfil (o padrao,
+  LOCALAPPDATA\Programs) so a conta dele entra. Aviso e nao bloqueio: quem e
+  o unico usuario do PC escolhe outro disco sem problema nenhum. }
+function DentroDoPerfil(Pasta: String): Boolean;
+var
+  Perfil: String;
+begin
+  Perfil := GetEnv('USERPROFILE');
+  Result := (Perfil <> '') and
+    (Pos(Lowercase(AddBackslash(Perfil)), Lowercase(AddBackslash(Pasta))) = 1);
+end;
+
+function NextButtonClick(CurPageID: Integer): Boolean;
+begin
+  Result := True;
+  if (CurPageID = wpSelectDir) and (not DentroDoPerfil(WizardDirValue())) then
+    Result := SuppressibleMsgBox(
+      'Esta pasta fica fora da sua pasta de usuário do Windows.' + #13#13 +
+      'Se outras pessoas usam este computador com contas próprias, elas podem ' +
+      'conseguir ver ou alterar os dados do {#Nome}: progresso de leitura, MP3 ' +
+      'guardados e celulares conectados.' + #13#13 +
+      'Se só você usa este computador, pode continuar sem problema.' + #13#13 +
+      'Instalar nesta pasta mesmo assim?',
+      mbConfirmation, MB_YESNO, IDYES) = IDYES;
 end;
 
 procedure CurStepChanged(CurStep: TSetupStep);

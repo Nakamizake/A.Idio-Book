@@ -2,14 +2,17 @@
 
 *[Leia em português](README.pt-BR.md)*
 
-A **100% offline** audiobook player for Windows. Point it at a folder of books
+An **offline** audiobook player for Windows. Point it at a folder of books
 (`.pdf` / `.epub` / `.txt`), it sorts out what can be narrated, and when you
 press play it **reads the book aloud** with a local text-to-speech engine —
 highlighting where you are in the text, with speed control, voice choice,
 pause/resume and MP3 export.
 
-No internet connection at runtime. No LLM. No account. The voice models ship
-inside the installer.
+No internet connection needed. No LLM. No account. The voice models ship
+inside the installer. The only optional exception is the update check
+(Settings, **off by default**): when you turn it on, the app asks GitHub for the
+latest version number and nothing else — no personal data is sent and nothing is
+downloaded automatically.
 
 ## Features
 

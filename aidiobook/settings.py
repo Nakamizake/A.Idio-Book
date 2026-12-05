@@ -140,6 +140,16 @@ class Celular(_Base):
     porta: int = 47800
 
 
+class Atualizacao(_Base):
+    """"Verificar atualizacoes" (1.5.0). DESLIGADO por padrao.
+
+    E a unica coisa no app que fala com a internet: um GET no GitHub pra saber
+    o numero da versao mais nova. Desligado, nada sai — ver `aidiobook/atualizacao.py`.
+    """
+
+    verificar: bool = False
+
+
 class App(_Base):
     biblioteca: Biblioteca = Field(default_factory=Biblioteca)
     leitor: Leitor = Field(default_factory=Leitor)
@@ -147,6 +157,7 @@ class App(_Base):
     acessibilidade: Acessibilidade = Field(default_factory=Acessibilidade)
     janela: Janela = Field(default_factory=Janela)
     celular: Celular = Field(default_factory=Celular)
+    atualizacao: Atualizacao = Field(default_factory=Atualizacao)
 
 
 # --------------------------------------------------------------------------- #

@@ -2,13 +2,16 @@
 
 *[Read in English](README.md)*
 
-Audiobook player **100% offline** para Windows. Aponta pra uma pasta de livros
+Audiobook player **offline** para Windows. Aponta pra uma pasta de livros
 (`.pdf` / `.epub` / `.txt`), separa o que dá pra narrar e, ao dar play, **lê o
 livro em voz alta** com TTS local — mostrando onde você está no texto, com
 controle de velocidade, escolha de voz, pausar/retomar e export pra MP3.
 
-Nenhuma conexão de internet em runtime. Nenhum LLM. Nenhuma conta. Os modelos de
-voz vão dentro do instalador.
+Não precisa de internet. Nenhum LLM. Nenhuma conta. Os modelos de voz vão
+dentro do instalador. A única exceção, opcional, é a verificação de
+atualizações (Ajustes, **desligada por padrão**): ligada, o app pergunta ao GitHub
+qual é o número da versão mais nova e só isso — nada seu é enviado e nada é
+baixado sozinho.
 
 ## O que ele faz
 
