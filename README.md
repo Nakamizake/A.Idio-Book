@@ -1,66 +1,96 @@
 # A.Idio Book
 
-Audiobook player **100% offline** para Windows. Aponta pra uma pasta de livros
-(`.pdf` / `.epub` / `.txt`), classifica o que dá pra narrar, e ao dar play **lê o
-livro em voz alta** com TTS local — mostrando onde você está no texto, com
-controle de velocidade, escolha de voz, pause/retomar e export pra MP3.
+*[Leia em português](README.pt-BR.md)*
 
-Nenhuma conexão de internet em runtime. Nenhum LLM. Nenhuma conta. Os modelos de
-voz vão dentro do instalador.
+A **100% offline** audiobook player for Windows. Point it at a folder of books
+(`.pdf` / `.epub` / `.txt`), it sorts out what can be narrated, and when you
+press play it **reads the book aloud** with a local text-to-speech engine —
+highlighting where you are in the text, with speed control, voice choice,
+pause/resume and MP3 export.
 
-## Estado
+No internet connection at runtime. No LLM. No account. The voice models ship
+inside the installer.
 
-**Funcional e empacotado.** M1 a M7 fechados, M9 (instalador) fechado no código e
-validado por instalação real; M8 (módulo de OCR para livros escaneados) está
-escrito e **congelado** — vale 4 livros do acervo alvo e o binário do Tesseract
-não está acessível. Faltam as validações que só a máquina dele responde: instalar
-num Windows **sem Python** e escutar 20+ min de um livro de verdade.
+## Features
 
-Gerar o instalador (roda a suíte, o PyInstaller, um teste de fumaça e o Inno):
+- **Library scan** of local or network folders, with a classifier that hides
+  comics, art books and scans without a text layer, so the list only shows
+  books that can actually be narrated.
+- **PDF cleanup by heuristics**: running headers and footers, page numbers,
+  hyphenation, drop caps and justified text are rebuilt into clean paragraphs.
+- **Natural voices** for Brazilian Portuguese and English (Kokoro-82M, plus one
+  Piper English voice), picked per sentence by detected language.
+- **Picks up where you stopped**, marks chapters and books as read, and
+  underlines the sentences you have already heard.
+- **Stays out of the way**: thread cap, low process priority and a pre-render
+  that pauses itself when the machine is busy — made for a PC that also renders
+  3D and edits video.
+- **MP3 export** of finished chapters, and a "prepare the whole book" queue.
+- Accessible UI: keyboard navigation, screen-reader announcements, adjustable
+  font size and high contrast.
+
+The interface and the user manual ([LEIA-ME.txt](LEIA-ME.txt)) are in
+Brazilian Portuguese; so are most code comments.
+
+## Install
+
+Download `A.Idio Book Setup <version>.exe` from
+[Releases](https://github.com/Nakamizake/A.Idio-Book/releases) and run it.
+To update, run the newer installer over the same folder: your library,
+progress and saved MP3s (in the `dados\` folder) are kept.
+
+The installer is **not code-signed**, so Windows SmartScreen will warn about it.
+Each release lists the installer's SHA-256; you can check your download with:
 
 ```powershell
-scripts\build.ps1          # saida: build\A.Idio Book Setup 1.0.0.exe (~1 GB)
-scripts\build.ps1 -SoExe   # so o executavel, pra iterar
+Get-FileHash "A.Idio Book Setup 1.3.0.exe"
 ```
 
-O manual do usuário final é o [LEIA-ME.txt](LEIA-ME.txt), que viaja dentro do
-instalador. Ele é escrito para quem não é desenvolvedor — o resto desta pasta
-não é.
+Requirements: Windows 10/11 64-bit (tested on Windows 11), about 700 MB of disk for the program plus
+the audio cache (limit adjustable in the app, 8 GB by default).
 
-As decisões de arquitetura estão documentadas nos docstrings de cada módulo.
+## Run from source
 
-## Rodar do fonte
-
-Precisa de **Python 3.11** (não 3.14 — wheels de `onnxruntime`/`PyMuPDF` ainda
-não acompanham).
+Needs **Python 3.11** (3.14 is too new for the `onnxruntime`/`PyMuPDF` wheels).
 
 ```powershell
 py -3.11 -m venv .venv
 .\.venv\Scripts\Activate.ps1
 pip install -r requirements.txt
-
-python main.py --help
+scripts\get_voices.ps1     # downloads the voice models (~1 GB), SHA-256 checked
+python main.py ui          # the app window
+python main.py --help      # CLI: scan, dump, render, play
 ```
 
-Depois, baixar os modelos de voz uma vez (`scripts\get_voices.ps1`) e rodar o
-bake-off (`python scripts\bakeoff.py`) — ambos são o Marco 1, ainda não escritos.
+Tests and lint: `pytest` and `ruff check .`. The suite is headless — no sound
+card needed.
 
-## Configuração
+## Build the installer
 
-Três YAMLs em `config/`, todos com **todo campo tendo default no código**: apagar
-uma chave não quebra o app.
+Needs [Inno Setup 6](https://jrsoftware.org/isinfo.php) on top of the above.
 
-| Arquivo | O que controla |
+```powershell
+scripts\build.ps1          # tests -> PyInstaller -> smoke test -> Inno Setup
+scripts\build.ps1 -SoExe   # executable only, for quick iteration
+```
+
+The version comes from `aidiobook/__init__.py`. Output:
+`build\A.Idio Book Setup <version>.exe` (~520 MB).
+
+## Configuration
+
+Three YAML files in `config/`. Every field has a default in code, so deleting a
+key never breaks the app. Changes made in the app's settings screens are saved
+as a separate user layer, leaving these files untouched.
+
+| File | Controls |
 |---|---|
-| `app.yaml` | pastas de livros, pastas ignoradas, filtros da biblioteca, acessibilidade |
-| `voice.yaml` | engine e voz **por idioma** (pt / en), velocidade, dispositivo de saída |
-| `performance.yaml` | threads, prioridade do processo, throttle de CPU, limite de cache, GPU |
+| `app.yaml` | book folders, ignored folders, library filters, accessibility |
+| `voice.yaml` | engine and voice **per language** (pt / en), speed, output device |
+| `performance.yaml` | threads, process priority, CPU throttle, cache limit, GPU |
 
-`performance.yaml` merece atenção: o alvo é um PC que também renderiza 3D e edita
-vídeo, então o app tem que **sair da frente sozinho**. Os mesmos controles
-aparecem na tela de Desempenho da UI, com um medidor ao vivo do que o app
-consome.
+## License
 
-## Licença
-
-Uso pessoal, sem distribuição pública.
+[GNU AGPL-3.0](LICENSE). The app bundles copyleft components (PyMuPDF under
+AGPL-3.0; piper-tts, phonemizer-fork and espeak-ng under GPL-3.0); see
+[licencas/](licencas/) for the full texts and the list of components.

@@ -22,8 +22,10 @@ dos repositorios publicos dos respectivos autores.
 
 COMO OBTER O CODIGO-FONTE
 -------------------------
-O codigo-fonte completo do A.Idio Book, e o dos componentes acima, esta
-disponivel com quem te entregou este programa - e so pedir. A oferta vale
+O codigo-fonte completo do A.Idio Book esta publicado em
+  https://github.com/Nakamizake/A.Idio-Book
+Ele e o fonte dos componentes acima tambem estao disponiveis com
+quem te entregou este programa - e so pedir. A oferta vale
 para qualquer pessoa que receba uma copia, e nao expira enquanto o
 programa estiver sendo distribuido.
 
