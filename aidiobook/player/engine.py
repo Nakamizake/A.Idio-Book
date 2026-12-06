@@ -50,6 +50,7 @@ import numpy as np
 
 from aidiobook.player.position import Position, Trilha
 from aidiobook.player.ringbuffer import Bloco, RingBuffer
+from aidiobook.player.saida_do_sistema import id_da_saida_padrao
 from aidiobook.settings import VELOCIDADES
 from aidiobook.tts.base import TTSIndisponivel, silencio
 
@@ -133,34 +134,77 @@ class Dispositivo(Protocol):
 
 
 class DispositivoSounddevice:
-    """`sounddevice.OutputStream` unico e persistente."""
+    """`sounddevice.OutputStream` unico e persistente.
 
-    def __init__(self, *, nome: str = "default", latencia: str = "high") -> None:
+    Com `nome="default"` (o padrao) ele **segue a saida do sistema**: trocar o
+    fone pelo alto-falante no Windows passa o livro pro alto-falante em ~1,5 s,
+    sem reabrir o livro. O PortAudio decide o "padrao" uma vez so, no
+    `Pa_Initialize`, e guarda o indice do dispositivo — por isso nao basta
+    reabrir o stream: e preciso reiniciar o PortAudio pra ele reler a lista.
+    O ring nao e tocado na troca, entao a leitura segue da mesma frase; o que se
+    perde e o pedaco que ja estava no buffer da placa antiga (uma fracao de
+    segundo).
+
+    Com um nome de dispositivo fixo nada disso roda: quem escolheu um
+    dispositivo quer aquele.
+    """
+
+    VIGIAR_PADRAO_S = 1.5
+
+    def __init__(
+        self,
+        *,
+        nome: str = "default",
+        latencia: str = "high",
+        padrao_do_sistema: Callable[[], str | None] | None = None,
+    ) -> None:
         self._nome = nome
         self._latencia = latencia
         self._stream = None
         self._callback: Callable | None = None
+        self._formato: tuple[int, int] | None = None  # (sample_rate, blocksize)
+        self._lock = threading.RLock()
+        self._padrao = padrao_do_sistema or id_da_saida_padrao
+        self._quer_aberto = False
+        self._vigia: threading.Thread | None = None
+        self._parar_vigia = threading.Event()
 
     @property
     def aberto(self) -> bool:
         return self._stream is not None
 
+    @property
+    def segue_o_sistema(self) -> bool:
+        return self._nome in ("", "default")
+
     def abrir(self, *, sample_rate: int, blocksize: int, callback: Callable) -> None:
+        with self._lock:
+            if self._stream is not None:
+                return
+            self._callback = callback
+            self._formato = (sample_rate, blocksize)
+            self._quer_aberto = True
+            if self.segue_o_sistema:
+                _portaudio_em_dia(self._padrao())
+            self._criar_stream()
+        if self.segue_o_sistema:
+            self._ligar_vigia()
+
+    def _criar_stream(self) -> None:
         import sounddevice as sd
 
-        if self._stream is not None:
-            return
-        self._callback = callback
-        self._stream = sd.OutputStream(
+        sample_rate, blocksize = self._formato  # type: ignore[misc]
+        stream = sd.OutputStream(
             samplerate=sample_rate,
             channels=1,
             dtype="float32",
             blocksize=blocksize,
             latency=self._latencia,
-            device=None if self._nome in ("", "default") else self._nome,
+            device=None if self.segue_o_sistema else self._nome,
             callback=self._pulo,
         )
-        self._stream.start()
+        stream.start()
+        self._stream = stream
 
     def _pulo(self, outdata, frames, tempo, status) -> None:
         # Assinatura fixa do PortAudio. O try/except e a regra no. 3 do topo do
@@ -172,15 +216,89 @@ class DispositivoSounddevice:
             log.exception("erro no callback de audio — enchendo de silencio")
             outdata.fill(0.0)
 
+    # -- seguir a saida do sistema ----------------------------------------- #
+    def _ligar_vigia(self) -> None:
+        with self._lock:
+            if self._vigia is not None and self._vigia.is_alive():
+                return
+            self._parar_vigia.clear()
+            self._vigia = threading.Thread(
+                target=self._vigiar_padrao, name="saida-do-sistema", daemon=True
+            )
+            self._vigia.start()
+
+    def _vigiar_padrao(self) -> None:
+        while not self._parar_vigia.wait(self.VIGIAR_PADRAO_S):
+            self.conferir_padrao()
+
+    def conferir_padrao(self) -> bool:
+        """Reabre na saida padrao se ela trocou. Devolve se reabriu.
+
+        Chamada pela thread vigia; publica pro teste nao precisar de relogio.
+        Tambem e o que tenta de novo quando a reabertura anterior falhou (a
+        saida nova ainda nao estava pronta): `_quer_aberto` diz que o player
+        ainda quer som, mesmo com o stream caido.
+        """
+        if not self.segue_o_sistema:
+            return False
+        agora = self._padrao()
+        with self._lock:
+            if not self._quer_aberto:
+                return False
+            if agora is None or (agora == _pa_conhece and self._stream is not None):
+                return False
+            log.info("a saida de audio padrao do sistema mudou — passando o livro pra ela")
+            stream, self._stream = self._stream, None
+            _fechar_stream(stream)
+            try:
+                _portaudio_em_dia(agora)
+                self._criar_stream()
+            except Exception:  # noqa: BLE001 - tenta de novo na proxima volta
+                log.exception("nao consegui abrir a nova saida de audio; tento de novo")
+                return False
+            return True
+
     def fechar(self) -> None:
-        stream, self._stream = self._stream, None
-        if stream is None:
+        with self._lock:
+            self._quer_aberto = False
+            self._parar_vigia.set()
+            stream, self._stream = self._stream, None
+        _fechar_stream(stream)
+
+
+# O PortAudio e global no processo: o que ele conhece vale pra todo stream.
+_PA_LOCK = threading.Lock()
+_pa_conhece: str | None = None  # a saida padrao na ultima reinicializacao NOSSA
+_pa_reiniciado = False
+
+
+def _portaudio_em_dia(agora: str | None) -> None:
+    """Reinicia o PortAudio se a saida padrao mudou desde a ultima vez.
+
+    Na primeira abertura reinicia sempre: o `import sounddevice` inicializou la
+    no boot do app, e o padrao pode ter mudado entre o boot e o primeiro play.
+    So pode ser chamada sem stream aberto — `Pa_Terminate` derruba todos, e o
+    player tem um so, fechado antes de chamar isto.
+    """
+    global _pa_conhece, _pa_reiniciado
+    import sounddevice as sd
+
+    with _PA_LOCK:
+        if agora is None or (_pa_reiniciado and agora == _pa_conhece):
             return
-        try:
-            stream.stop()
-            stream.close()
-        except Exception:  # noqa: BLE001 - fechar dispositivo nunca derruba nada
-            log.exception("falha ao fechar o dispositivo de audio")
+        sd._terminate()
+        sd._initialize()
+        _pa_conhece, _pa_reiniciado = agora, True
+
+
+def _fechar_stream(stream) -> None:
+    if stream is None:
+        return
+    try:
+        stream.stop()
+        stream.close()
+    except Exception:  # noqa: BLE001 - fechar dispositivo nunca derruba nada
+        log.exception("falha ao fechar o dispositivo de audio")
 
 
 class DispositivoNulo:
