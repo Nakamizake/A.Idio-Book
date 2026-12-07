@@ -15,6 +15,7 @@ import io
 import json
 import socket
 import ssl
+import time
 import wave
 
 import numpy as np
@@ -297,7 +298,9 @@ def test_corpo_grande_e_recusado_antes_de_ser_lido(runtime, pareamento):
 def test_celular_so_manda_os_verbos_de_tocar_e_navegar(runtime, pareamento, monkeypatch):
     _, token = _parear(pareamento)
     chamados = []
-    monkeypatch.setattr(runtime, "comando", lambda msg: chamados.append(msg) or {"ok": True})
+    monkeypatch.setattr(
+        runtime, "comando", lambda msg, origem=None: chamados.append(msg) or {"ok": True}
+    )
     cab = {"Authorization": f"Bearer {token}"}
     with _cliente(runtime, pareamento) as c:
         assert (
@@ -480,10 +483,57 @@ def test_play_do_pc_com_audio_no_celular_vira_controle_do_celular(runtime, livro
     player = _abrir(runtime, livro)
     disp, _ = _parear(pareamento)
     runtime.ouvir_no_celular(disp)
+    runtime.celular_conectou(disp.id)  # o app dele esta aberto
     vistos = _eventos(runtime)
     assert runtime.comando({"verbo": "alternar"})["ok"]
     assert {"tipo": "controle", "para": disp.id, "verbo": "alternar"} in vistos
     assert player.estado in (Estado.IDLE, Estado.STOPPED)
+
+
+def test_play_do_pc_com_o_app_do_celular_fechado_toca_aqui_e_avisa(runtime, livro, pareamento):
+    """Achado no teste real (2026-12-07): app do celular fechado, play no PC,
+    nada acontecia. O `controle` nao tinha pra onde ir."""
+    player = _abrir(runtime, livro)
+    disp, _ = _parear(pareamento, "Poco F8")
+    runtime.ouvir_no_celular(disp)
+    alvo = player.trilha[4].ord
+    runtime.posicao_remota(disp, alvo, False)  # parou ali e fechou o app
+    vistos = _eventos(runtime)
+    r = runtime.comando({"verbo": "alternar"})
+    assert r == {"ok": True, "voltou_pro_pc": True}
+    assert runtime.saida()["no_pc"]
+    assert not any(v.get("tipo") == "controle" for v in vistos)
+    assert {"tipo": "aviso", "msg": "Poco F8 não está conectado. O áudio voltou para este PC."} in vistos
+    assert player.agora().pos.sentence_ord == alvo  # de onde o celular parou
+    assert player.estado in (Estado.LOADING, Estado.PLAYING)
+
+
+def test_comando_do_proprio_celular_nao_devolve_o_audio(runtime, livro, pareamento):
+    """O canal de eventos pode estar caindo e voltando; quem manda o comando
+    e o proprio celular, entao ele esta ali: segue sendo `controle`."""
+    _abrir(runtime, livro)
+    disp, _ = _parear(pareamento)
+    runtime.ouvir_no_celular(disp)
+    vistos = _eventos(runtime)
+    runtime.comando({"verbo": "alternar"}, origem=disp.id)
+    assert not runtime.saida()["no_pc"]
+    assert {"tipo": "controle", "para": disp.id, "verbo": "alternar"} in vistos
+
+
+def test_canal_de_eventos_marca_o_celular_como_conectado(runtime, pareamento):
+    disp, token = _parear(pareamento)
+    assert not runtime.celular_conectado(disp.id)
+    with (
+        _cliente(runtime, pareamento) as c,
+        c.websocket_connect("/v1/eventos", headers={"Authorization": f"Bearer {token}"}) as ws,
+    ):
+        assert ws.receive_json()["tipo"] == "status"
+        assert runtime.celular_conectado(disp.id)
+    for _ in range(50):  # o servidor percebe o fechamento num instante
+        if not runtime.celular_conectado(disp.id):
+            break
+        time.sleep(0.02)
+    assert not runtime.celular_conectado(disp.id)
 
 
 def test_salto_com_audio_no_celular_chega_la_com_o_ord_pronto(runtime, livro, pareamento):

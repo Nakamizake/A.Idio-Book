@@ -16,4 +16,4 @@ separado. Import "pra tras" significa que a modelagem esta errada.
 #
 # Subir a versao faz parte de entregar, nao e enfeite: e o numero que aparece em
 # "Aplicativos instalados" e no nome do instalador que ele roda por cima.
-__version__ = "1.5.1"
+__version__ = "1.5.2"

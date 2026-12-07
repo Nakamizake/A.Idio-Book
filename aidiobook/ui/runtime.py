@@ -157,6 +157,9 @@ class Runtime:
         self._remoto_ord: int | None = None
         self._remoto_em = 0.0
         self._ouvidos_remotos = 0.0
+        # Celulares com o canal de eventos aberto agora (id -> quantos). E por
+        # onde o `controle` chega la: sem canal, o play do PC nao acharia ninguem.
+        self._celulares_ligados: dict[str, int] = {}
         # "Conectar celular" (1.4.0). Nasce sob demanda, como o preparador.
         self._conexao: Any = None
         self._atualizacao: Any = None
@@ -591,6 +594,22 @@ class Runtime:
 
     def _publicar_saida(self) -> None:
         self.bus.publicar("saida", **self.saida())
+
+    def celular_conectou(self, id_: str) -> None:
+        with self._lock:
+            self._celulares_ligados[id_] = self._celulares_ligados.get(id_, 0) + 1
+
+    def celular_desconectou(self, id_: str) -> None:
+        with self._lock:
+            n = self._celulares_ligados.get(id_, 0) - 1
+            if n > 0:
+                self._celulares_ligados[id_] = n
+            else:
+                self._celulares_ligados.pop(id_, None)
+
+    def celular_conectado(self, id_: str) -> bool:
+        with self._lock:
+            return self._celulares_ligados.get(id_, 0) > 0
 
     def ouve_neste(self, disp: Any) -> bool:
         with self._lock:
@@ -1512,16 +1531,26 @@ class Runtime:
         return {"ok": True, "total": len(palavras)}
 
     # -- comandos ----------------------------------------------------------- #
-    def comando(self, msg: dict) -> dict:
-        """Um dict do WebSocket -> uma acao. Verbo desconhecido nao derruba nada."""
+    def comando(self, msg: dict, *, origem: str | None = None) -> dict:
+        """Um dict do WebSocket -> uma acao. Verbo desconhecido nao derruba nada.
+
+        `origem` e o id do celular que mandou (None = este PC).
+        """
         verbo = str(msg.get("verbo", ""))
         with self._lock:
             player = self._player
+            saida = self._saida
         if player is None:
             return {"ok": False, "erro": "nenhum livro aberto"}
 
         try:
-            if self._saida is not None:
+            if saida is not None:
+                if (
+                    verbo in self._VERBOS_DE_COMECAR
+                    and origem != saida.id
+                    and not self.celular_conectado(saida.id)
+                ):
+                    return self._tocar_aqui_sem_o_celular(saida)
                 return self._despachar_remoto(player, verbo, msg)
             return self._despachar(player, verbo, msg)
         except Exception as exc:  # noqa: BLE001 - comando de UI nunca derruba o app
@@ -1574,6 +1603,20 @@ class Runtime:
     # Verbos que so mudam o que o alto-falante faz: com o audio no celular, vao
     # pra ele como estao.
     _VERBOS_DE_TOQUE = frozenset({"tocar", "pausar", "retomar", "alternar", "parar"})
+    _VERBOS_DE_COMECAR = frozenset({"tocar", "retomar", "alternar"})
+
+    def _tocar_aqui_sem_o_celular(self, disp: Any) -> dict:
+        """Play com o audio num celular que nao esta conectado (app fechado,
+        fora do Wi-Fi). O `controle` nao teria pra onde ir e nada tocaria: o
+        audio volta pra este PC, de onde o celular parou, e toca aqui."""
+        with self._lock:
+            self._remoto_estado = "tocando"  # o `ouvir_aqui` toca de onde estava
+        log.info("play com o audio no celular %s desconectado: volta pro PC", disp.nome)
+        self.ouvir_aqui()
+        self.bus.publicar(
+            "aviso", msg=f"{disp.nome} não está conectado. O áudio voltou para este PC."
+        )
+        return {"ok": True, "voltou_pro_pc": True}
 
     def _despachar_remoto(self, player: Any, verbo: str, msg: dict) -> dict:
         """Um comando (do PC ou do proprio celular) com o audio no celular.

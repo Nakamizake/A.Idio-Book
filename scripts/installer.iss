@@ -27,7 +27,7 @@
 ; a FONTE UNICA dela. O default abaixo e so pra quem compilar o .iss na mao;
 ; ha teste prendendo que ele concorda com o __version__.
 #ifndef Versao
-  #define Versao    "1.5.1"
+  #define Versao    "1.5.2"
 #endif
 #define Autor       "Projeto pessoal"
 #define ExeJanela   "A.Idio Book.exe"

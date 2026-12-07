@@ -258,12 +258,12 @@ def criar_app(
 
     # -- controle e saida --------------------------------------------------- #
     @app.post("/v1/comando")
-    def comando(payload: dict) -> dict:
+    def comando(request: Request, payload: dict) -> dict:
         if payload.get("verbo") not in VERBOS_DO_CELULAR:
             raise HTTPException(status_code=422, detail="comando desconhecido")
         if any(isinstance(v, str) and len(v) > MAX_TEXTO for v in payload.values()):
             raise HTTPException(status_code=422, detail="texto grande demais")
-        return _sem_caminho(runtime.comando(payload))
+        return _sem_caminho(runtime.comando(payload, origem=request.state.disp.id))
 
     @app.post("/v1/ouvir_aqui")
     def ouvir_aqui(request: Request) -> dict:
@@ -330,9 +330,6 @@ def criar_app(
             with contextlib.suppress(RuntimeError):
                 loop.call_soon_threadsafe(enfileirar)
 
-        cancelar = runtime.bus.inscrever(ao_evento)
-        await websocket.send_json({"tipo": "status", **runtime.status()})
-
         async def enviar() -> None:
             while True:
                 ev = await fila.get()
@@ -342,8 +339,14 @@ def criar_app(
                     return
                 await websocket.send_json(ev)
 
-        tarefa = asyncio.create_task(enviar())
+        cancelar = runtime.bus.inscrever(ao_evento)
+        # "Conectado" = o `controle` tem por onde chegar. Dentro do try: se o
+        # celular cair ja no primeiro envio, o finally desfaz as duas coisas.
+        runtime.celular_conectou(disp.id)
+        tarefa: asyncio.Task | None = None
         try:
+            await websocket.send_json({"tipo": "status", **runtime.status()})
+            tarefa = asyncio.create_task(enviar())
             while True:
                 # O celular nao manda nada por aqui (comando vai por POST, que
                 # tem resposta). Ler so serve pra perceber a desconexao.
@@ -354,7 +357,9 @@ def criar_app(
             log.debug("websocket do celular encerrado com erro", exc_info=True)
         finally:
             cancelar()
-            tarefa.cancel()
+            runtime.celular_desconectou(disp.id)
+            if tarefa is not None:
+                tarefa.cancel()
 
     # Por fora de tudo: o teto vale antes de o FastAPI ler o JSON.
     app.add_middleware(LimiteDeCorpo)
