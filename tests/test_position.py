@@ -130,6 +130,33 @@ def test_percentual_anda_com_o_texto_e_nao_com_a_contagem_de_frases():
     assert t.percentual(1) < 0.15
 
 
+def test_percentual_no_capitulo_recomeca_a_cada_capitulo():
+    """A barra do player (2026-12-07) e do capitulo: zera ao entrar num
+    capitulo novo, mesmo no meio do livro, e anda pelo texto dele."""
+    doc = livro(
+        [("para", ["Um dois tres.", "Quatro cinco seis."])],
+        [("caption", ["So legenda"])],  # capitulo sem nada falavel: some da fita
+        [("para", ["Sete oito.", "Nove dez onze doze treze."])],
+    )
+    t = position.montar(doc, LEITOR)
+    assert [t[i].capitulo for i in range(len(t))] == [0, 0, 2, 2]
+    assert t.percentual_no_capitulo(0) == 0.0
+    assert 0.3 < t.percentual_no_capitulo(1) < 0.6
+    # O livro ja andou metade, o capitulo recomeca do zero.
+    assert t.percentual(2) > 0.4
+    assert t.percentual_no_capitulo(2) == 0.0
+    # Pela conta de caracteres: a frase curta anda pouco do capitulo.
+    assert t.percentual_no_capitulo(3) < 0.4
+
+
+def test_percentual_no_capitulo_aguenta_trilha_vazia_e_indice_fora():
+    t = position.montar(livro([("caption", ["So legenda"])]), LEITOR)
+    assert t.vazia
+    assert t.percentual_no_capitulo(0) == 0.0
+    t = position.montar(livro([("para", ["Um.", "Dois."])]), LEITOR)
+    assert t.percentual_no_capitulo(99) == t.percentual_no_capitulo(1)
+
+
 # --------------------------------------------------------------------------- #
 #  Navegacao por capitulo
 # --------------------------------------------------------------------------- #

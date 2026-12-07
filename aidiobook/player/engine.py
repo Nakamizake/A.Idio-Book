@@ -372,6 +372,7 @@ class Agora:
     capitulo: int  # 0-based, como `Chapter.idx`
     titulo_capitulo: str
     percentual: float
+    percentual_capitulo: float
     segundos_ouvidos: float  # tempo de escuta desta sessao, nao posicao no livro
     ring_segundos: float
     underruns: int
@@ -495,6 +496,7 @@ class Player:
             capitulo=etapa.capitulo if etapa else 0,
             titulo_capitulo=self._titulos.get(etapa.capitulo, "") if etapa else "",
             percentual=self.trilha.percentual(i),
+            percentual_capitulo=self.trilha.percentual_no_capitulo(i),
             segundos_ouvidos=self._ring.amostras_tocadas / self.sample_rate,
             ring_segundos=self._ring.segundos(self.sample_rate),
             underruns=self._ring.underruns,

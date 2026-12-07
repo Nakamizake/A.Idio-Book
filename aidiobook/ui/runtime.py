@@ -1989,6 +1989,7 @@ def _agora_dict(a: Any) -> dict:
         "texto": a.texto,
         "idioma": a.idioma,
         "percentual": round(a.percentual, 5),
+        "percentual_capitulo": round(a.percentual_capitulo, 4),
         "segundos_ouvidos": round(a.segundos_ouvidos, 1),
         "ring_segundos": round(a.ring_segundos, 1),
         "underruns": a.underruns,

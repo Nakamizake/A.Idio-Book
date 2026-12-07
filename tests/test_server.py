@@ -198,7 +198,10 @@ def test_medidor_tem_os_campos_da_tela_desempenho(cliente):
 def test_livro_aberto_aparece_nos_endpoints(cliente, runtime, livro):
     assert runtime.abrir_arquivo(livro)["ok"] is True
 
-    assert cliente.get("/api/status").json()["livro_aberto"] is True
+    status = cliente.get("/api/status").json()
+    assert status["livro_aberto"] is True
+    # A barra do player mostra o capitulo; "% do livro" vai em texto ao lado.
+    assert 0 <= status["agora"]["percentual_capitulo"] <= 1
     caps = cliente.get("/api/capitulos").json()["capitulos"]
     assert [c["humano"] for c in caps] == [1]
 

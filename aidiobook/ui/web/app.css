@@ -152,6 +152,10 @@ body {
      Navegador sem `dvh` fica com a linha anterior. */
   display: grid;
   grid-template-rows: auto 1fr auto;
+  /* `minmax(0, 1fr)`: a coluna nunca passa da janela. Sem isso a largura
+     minima de qualquer filho (era a barra do player) alargava a casca inteira
+     e a janela estreita ganhava rolagem lateral, com o "+" cortado. */
+  grid-template-columns: minmax(0, 1fr);
   height: 100vh;
   height: 100dvh;
 }
@@ -350,30 +354,52 @@ input[type="range"] {
    desconfortavel de ler mesmo quando cabe. O `margin: 0 auto` centraliza junto
    com a `.limite` do conteudo. */
 footer.barra {
-  display: flex;
-  align-items: center;
-  gap: var(--gap);
-  padding: 0.5rem 1rem;
   background: var(--superficie);
   border-top: var(--borda-l) solid var(--borda);
   box-shadow: var(--sombra);
 }
 
-footer.barra > * {
-  flex: none;
+/* Texto + controles + velocidade numa linha centrada; quando nao cabe, os
+   botoes descem inteiros para a linha de baixo (cada grupo e indivisivel). */
+footer.barra .barra-miolo {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem var(--gap);
+  padding: 0.5rem 1rem;
 }
 
 footer.barra .agora {
-  flex: 1 1 auto;
+  /* Ate a coluna da `.limite` menos o espaco dos botoes: o titulo e a frase
+     ficam alinhados com o texto do Leitor. 18rem e o minimo antes de os
+     botoes descerem para a linha de baixo. */
+  flex: 1 1 18rem;
   min-width: 0;
-  /* A coluna da `.limite` menos o espaco dos botoes: o titulo e a frase ficam
-     alinhados com o texto do Leitor em vez de comecarem na borda da janela. */
   max-width: 44rem;
-  margin-left: auto;
 }
 
-footer.barra #b-rapido {
-  margin-right: auto;
+footer.barra .grupo-botoes {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex: none;
+}
+
+footer.barra .progresso-linha {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  margin-top: 0.3rem;
+}
+
+footer.barra .progresso-linha .progresso {
+  flex: 1;
+}
+
+footer.barra #pct-livro {
+  font-size: 0.8rem;
+  white-space: nowrap;
 }
 
 footer.barra .titulo-agora {
@@ -728,6 +754,13 @@ footer.barra .frase-agora {
   max-width: 100%;
 }
 
+/* `<select>` nasce com a largura da opcao mais longa (licao 85). Com letra
+   grande numa janela estreita, a do "retomar" passava da tela. */
+.campo > select {
+  max-width: 100%;
+  min-width: 0;
+}
+
 .campo input[type="range"] {
   flex: 1;
   min-width: 10rem;
@@ -787,13 +820,31 @@ button.primario:hover:not(:disabled) {
   image-rendering: pixelated;
 }
 
-/* "Ouvindo em <celular>", dentro da barra do player. */
+/* "Ouvindo em <celular>": faixa de ponta a ponta no pe da barra do player,
+   como a do Spotify. Cor E icone E texto (nunca so cor, regra 3). */
 .saida {
   display: flex;
   align-items: center;
-  gap: var(--gap);
-  margin-top: 0.25rem;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.75rem;
+  padding: 0.3rem 1rem;
   font-size: 0.9rem;
+  font-weight: 600;
+  color: var(--texto);
+  background: color-mix(in srgb, var(--acento) 22%, var(--superficie));
+  border-top: var(--borda-l) solid var(--acento);
+}
+
+.saida .saida-icone {
+  flex: none;
+  color: var(--acento);
+}
+
+/* O botao mantem o alvo de 44 px (regra 2); so o texto e menor. */
+.saida button {
+  padding: 0 0.8rem;
+  font-size: 0.85rem;
 }
 
 .pronuncias {

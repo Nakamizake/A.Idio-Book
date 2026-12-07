@@ -116,6 +116,12 @@ class Trilha:
             total += max(1, len(etapa.frase.speech))
         self._acumulado = acumulado
         self._chars = total
+        # Onde cada capitulo TERMINA, na mesma conta de caracteres. Capitulos
+        # sao contiguos na fita, entao o fim de um e o comeco do seguinte.
+        self._fim_chars: dict[int, int] = {}
+        for k, cap in enumerate(self.capitulos):
+            prox = self.capitulos[k + 1] if k + 1 < len(self.capitulos) else None
+            self._fim_chars[cap] = acumulado[self._inicio[prox]] if prox is not None else total
 
     # -- sequencia ---------------------------------------------------------- #
     def __len__(self) -> int:
@@ -200,6 +206,22 @@ class Trilha:
             return 0.0
         i = max(0, min(indice, len(self._etapas) - 1))
         return self._acumulado[i] / self._chars
+
+    def percentual_no_capitulo(self, indice: int) -> float:
+        """0.0 .. 1.0 dentro do capitulo da frase, pela mesma conta do livro.
+
+        E a barra do player (decisao dele, 2026-12-07): num livro de milhares
+        de frases o percentual do LIVRO anda menos de 0,1% por frase e parece
+        parado. Sem tempo estimado de proposito: a duracao so existe depois de
+        narrar, e um numero chutado na tela seria pior que nenhum.
+        """
+        if not self._etapas:
+            return 0.0
+        i = max(0, min(indice, len(self._etapas) - 1))
+        cap = self._etapas[i].capitulo
+        comeco = self._acumulado[self._inicio[cap]]
+        tamanho = self._fim_chars[cap] - comeco
+        return (self._acumulado[i] - comeco) / tamanho if tamanho > 0 else 0.0
 
     def posicao(self, indice: int) -> Position:
         i = max(0, min(indice, len(self._etapas) - 1))

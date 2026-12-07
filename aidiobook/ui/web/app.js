@@ -425,7 +425,12 @@ const App = (() => {
     if (!a) return;
 
     document.getElementById("frase-agora").textContent = a.texto || "";
-    document.getElementById("preencher").style.width = `${(a.percentual * 100).toFixed(2)}%`;
+    // Barra = capitulo; o livro vai escrito ao lado. `?? percentual`: um
+    // status de antes da 1.5.3 nao traz o do capitulo.
+    const cap = a.percentual_capitulo ?? a.percentual ?? 0;
+    document.getElementById("preencher").style.width = `${(cap * 100).toFixed(2)}%`;
+    document.getElementById("progresso").setAttribute("aria-valuenow", String(Math.round(cap * 100)));
+    document.getElementById("pct-livro").textContent = `${Math.floor((a.percentual || 0) * 100)}% do livro`;
 
     const tocando = a.estado === "tocando";
     const b = document.getElementById("b-alternar");

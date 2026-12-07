@@ -45,39 +45,68 @@
       frase atual encontra ela na tela Leitor, que e onde ela e o conteudo.
     -->
     <footer class="barra" id="barra" hidden aria-label="Controles de leitura">
-      <div class="agora" aria-live="off">
-        <div class="titulo-agora" id="titulo-agora"></div>
-        <div class="frase-agora" id="frase-agora"></div>
-        <div class="progresso"><i id="preencher" style="width: 0%"></i></div>
-        <!--
-          "Ouvindo em <celular>" (1.4.0). `role="status"`: trocar de aparelho
-          e raro e importa — ao contrario da frase, isto o leitor de tela anuncia.
-        -->
-        <div class="saida" id="saida" role="status" hidden>
-          <span id="saida-texto"></span>
-          <button id="b-ouvir-aqui" type="button">Ouvir aqui</button>
+      <!--
+        Tres grupos que quebram linha juntos: numa janela estreita os controles
+        descem para baixo do texto em vez de alargar a pagina (antes a barra
+        tinha largura minima fixa e a janela ganhava rolagem lateral).
+      -->
+      <div class="barra-miolo">
+        <div class="agora" aria-live="off">
+          <div class="titulo-agora" id="titulo-agora"></div>
+          <div class="frase-agora" id="frase-agora"></div>
+          <!--
+            A barra e do CAPITULO (decisao dele, 2026-12-07): a do livro anda
+            menos de 0,1% por frase num livro longo e parecia parada. O livro
+            fica escrito ao lado. Sem tempo: so existe depois de narrar.
+          -->
+          <div class="progresso-linha">
+            <div class="progresso" id="progresso" role="progressbar"
+                 aria-label="Progresso do capítulo" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+              <i id="preencher" style="width: 0%"></i>
+            </div>
+            <span class="fraco" id="pct-livro"></span>
+          </div>
+        </div>
+
+        <div class="grupo-botoes">
+          <button id="b-anterior" title="Frase anterior (seta esquerda)">
+            <span aria-hidden="true">◀◀</span>
+            <span class="so-leitor">Frase anterior</span>
+          </button>
+          <button id="b-alternar" class="primario" aria-pressed="false">Tocar</button>
+          <button id="b-proxima" title="Próxima frase (seta direita)">
+            <span aria-hidden="true">▶▶</span>
+            <span class="so-leitor">Próxima frase</span>
+          </button>
+        </div>
+
+        <div class="grupo-botoes">
+          <button id="b-devagar" title="Mais devagar (seta para baixo)">
+            <span aria-hidden="true">−</span>
+            <span class="so-leitor">Diminuir a velocidade</span>
+          </button>
+          <span id="velocidade-agora" class="fraco">1.0x</span>
+          <button id="b-rapido" title="Mais rápido (seta para cima)">
+            <span aria-hidden="true">+</span>
+            <span class="so-leitor">Aumentar a velocidade</span>
+          </button>
         </div>
       </div>
 
-      <button id="b-anterior" title="Frase anterior (seta esquerda)">
-        <span aria-hidden="true">◀◀</span>
-        <span class="so-leitor">Frase anterior</span>
-      </button>
-      <button id="b-alternar" class="primario" aria-pressed="false">Tocar</button>
-      <button id="b-proxima" title="Próxima frase (seta direita)">
-        <span aria-hidden="true">▶▶</span>
-        <span class="so-leitor">Próxima frase</span>
-      </button>
-
-      <button id="b-devagar" title="Mais devagar (seta para baixo)">
-        <span aria-hidden="true">−</span>
-        <span class="so-leitor">Diminuir a velocidade</span>
-      </button>
-      <span id="velocidade-agora" class="fraco">1.0x</span>
-      <button id="b-rapido" title="Mais rápido (seta para cima)">
-        <span aria-hidden="true">+</span>
-        <span class="so-leitor">Aumentar a velocidade</span>
-      </button>
+      <!--
+        "Ouvindo em <celular>" (1.4.0): uma faixa de ponta a ponta, como a do
+        Spotify, em vez de uma linha solta embaixo da barra de progresso.
+        `role="status"`: trocar de aparelho e raro e importa — ao contrario da
+        frase, isto o leitor de tela anuncia.
+      -->
+      <div class="saida" id="saida" role="status" hidden>
+        <svg class="saida-icone" aria-hidden="true" viewBox="0 0 24 24" width="18" height="18">
+          <rect x="6" y="2" width="12" height="20" rx="2.5" fill="none" stroke="currentColor" stroke-width="2"/>
+          <line x1="10" y1="18" x2="14" y2="18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+        </svg>
+        <span id="saida-texto"></span>
+        <button id="b-ouvir-aqui" type="button">Ouvir aqui</button>
+      </div>
     </footer>
 
     <div id="avisos" aria-live="polite"></div>
